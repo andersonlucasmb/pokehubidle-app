@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PokeHubIdle</string>
+    <string name="title_activity_main">PokeHubIdle</string>
+    <string name="package_name">io.pokehubidle.app</string>
+    <string name="custom_url_scheme">io.pokehubidle.app</string>
+</resources>

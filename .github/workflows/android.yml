@@ -1,0 +1,96 @@
+# Gera o APK do PokeHubIdle a cada envio para a main e a cada tag v*.
+# - Sempre: roda os testes do núcleo e gera o APK de teste (debug), baixável na aba Actions.
+# - Com os segredos da chave cadastrados: gera também o APK assinado (o que se instala por cima
+#   da versão anterior sem perder o login). Numa tag v*, publica esse APK numa Release.
+name: APK Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Dependências
+        run: npm ci
+
+      - name: Testes do núcleo
+        run: npm test
+
+      - name: Monta o app e sincroniza com o Android
+        run: npm run android:sync
+
+      - name: Versão do APK
+        run: |
+          echo "APP_VERSION_NAME=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: APK de teste (debug)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Chave de assinatura (só se os segredos existirem)
+        id: chave
+        env:
+          KEYSTORE_BASE64: ${{ secrets.POKEHUB_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pokehubidle.jks"
+            echo "POKEHUB_KEYSTORE=$RUNNER_TEMP/pokehubidle.jks" >> "$GITHUB_ENV"
+            echo "assinar=sim" >> "$GITHUB_OUTPUT"
+          else
+            echo "Sem a chave cadastrada: só o APK de teste."
+          fi
+
+      - name: APK assinado (release)
+        if: steps.chave.outputs.assinar == 'sim'
+        working-directory: android
+        env:
+          POKEHUB_KEYSTORE_SENHA: ${{ secrets.POKEHUB_KEYSTORE_SENHA }}
+          POKEHUB_CHAVE_ALIAS: ${{ secrets.POKEHUB_CHAVE_ALIAS }}
+          POKEHUB_CHAVE_SENHA: ${{ secrets.POKEHUB_CHAVE_SENHA }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Renomeia os APKs
+        run: |
+          mkdir -p saida
+          cp android/app/build/outputs/apk/debug/app-debug.apk "saida/PokeHubIdle-${APP_VERSION_NAME}-teste.apk"
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "saida/PokeHubIdle-${APP_VERSION_NAME}.apk"
+          fi
+          rm -f "$RUNNER_TEMP/pokehubidle.jks"
+          (cd saida && sha256sum *.apk > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PokeHubIdle-${{ env.APP_VERSION_NAME }}-${{ github.run_number }}
+          path: saida/
+          retention-days: 30
+
+      - name: Publica na Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.chave.outputs.assinar == 'sim'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" saida/PokeHubIdle-${APP_VERSION_NAME}.apk saida/SHA256SUMS.txt \
+            --title "PokeHubIdle ${GITHUB_REF_NAME}" --notes "APK assinado. Confira o SHA-256 antes de instalar."

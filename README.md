@@ -1,0 +1,53 @@
+# PokeHubIdle (app para celular e PC)
+
+App próprio do PokeHubIdle: as 4 contas do PokeIdle conectadas direto do celular Android, sem
+depender do PC. Depois da viagem, o mesmo código vira também a versão de PC.
+
+Não oficial. Sem ligação com o Pokeidle.io nem com a The Pokémon Company.
+
+## Como está organizado
+
+| Pasta | O que tem |
+| --- | --- |
+| `nucleo/` | A parte do hub que não depende de plataforma: conexão leve das contas, Guardião, Onde caçar, reabastecer, avisos, lembrete de VPN. Roda igual no Node e na WebView do Android. |
+| `adaptadores/node/` | O que o Node precisa para rodar o núcleo: conexão com o jogo (pacote `ws`) e armazém numa pasta. |
+| `web/` | As telas do app (na etapa 1, só a conferência do núcleo). |
+| `android/` | O projeto Android (Capacitor). |
+| `tests/` | Os testes do núcleo, vindos do hub. |
+| `ferramentas/` | Montar a pasta `www/` e conferir os dados do jogo no PC. |
+
+O núcleo veio do PokeHubIdle 1.1.2 (`pokeidle-hub`). Arquivos que mudaram para rodar fora do Electron:
+`hub.js`, `sessao.js`, `hunt/jogo-online.js`, `hunt/consulta.js`; novos: `emissor.js`, `armazem.js`.
+
+## Comandos
+
+```
+npm install
+npm test               # testes do núcleo
+npm run conferir-jogo  # baixa os dados públicos do jogo para uma pasta temporária e confere
+npm run web            # monta www/ (telas + núcleo)
+```
+
+## APK pelo GitHub Actions
+
+Cada envio para a `main` roda os testes e gera o APK de teste, que fica para baixar na aba
+**Actions** do repositório (seção *Artifacts*).
+
+O APK de teste muda de assinatura a cada build: para instalar um novo, desinstale o anterior.
+Para atualizar por cima sem perder o login, o APK precisa ser assinado sempre com a mesma chave.
+A chave é criada uma vez, no seu PC, com a sua senha, e fica só nos segredos do GitHub:
+
+1. Gerar a chave (pede a senha que você escolher):
+   `keytool -genkeypair -v -keystore pokehubidle.jks -alias pokehubidle -keyalg RSA -keysize 4096 -validity 10000`
+2. Guardar `pokehubidle.jks` fora da pasta do projeto, com backup. Sem ela, nenhuma atualização instala por cima.
+3. No GitHub: *Settings > Secrets and variables > Actions*, criar:
+   `POKEHUB_KEYSTORE_BASE64` (o arquivo em base64), `POKEHUB_KEYSTORE_SENHA`, `POKEHUB_CHAVE_ALIAS` (`pokehubidle`), `POKEHUB_CHAVE_SENHA`.
+
+Com os segredos, o Actions gera também o APK assinado; numa tag `v*`, publica numa Release com o SHA-256.
+
+## Regras que continuam valendo
+
+As mesmas do hub do PC: sem VPN, VPS ou proxy; até 4 contas por pessoa, rede e aparelho; login
+sempre feito por você; a sessão das contas só no cofre do aparelho, nunca em log, tela, backup ou
+repositório; diamantes nunca gastos; troca de hunt só com o seu toque; nada de código ou dados do
+jogo no repositório (o app baixa os dados públicos do site na hora).

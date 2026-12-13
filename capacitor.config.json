@@ -1,0 +1,11 @@
+{
+  "appId": "io.pokehubidle.app",
+  "appName": "PokeHubIdle",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
