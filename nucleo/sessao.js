@@ -176,9 +176,12 @@ export class Sessao extends Emissor {
     ws.on('close', (codigo, razao) => this.aoFechar(ws, codigo, String(razao ?? '')));
     ws.on('error', (erro) => this.emit('log', `${this.nick}: erro de conexão (${erro.code ?? erro.message})`));
 
-    this.timers.ping = setInterval(() => {
-      if (this.ws?.readyState === 1) this.enviarBruto({ t: 'ping' });
-    }, this.t.ping);
+    // ping 0 = quem manda o ping é a própria conexão (no Android, o lado nativo, que não dorme com a tela apagada).
+    if (this.t.ping > 0) {
+      this.timers.ping = setInterval(() => {
+        if (this.ws?.readyState === 1) this.enviarBruto({ t: 'ping' });
+      }, this.t.ping);
+    }
     this.timers.vigia = setInterval(() => this.vigiar(), this.t.vigia);
   }
 

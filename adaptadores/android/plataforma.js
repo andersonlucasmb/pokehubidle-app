@@ -1,0 +1,116 @@
+// O que o núcleo precisa do Android, pela ponte nativa (plugin PokeHub):
+// conexão com o jogo, login, cofre, serviço em primeiro plano e ajustes de bateria.
+// A sessão das contas só passa pela memória e pelo cofre; nunca por log ou tela.
+
+import { Emissor } from '../../nucleo/emissor.js';
+import { PING_MS } from '../../nucleo/protocolo.js';
+import { definirSocketPadrao } from '../../nucleo/sessao.js';
+
+const ponte = () => {
+  const p = globalThis.Capacitor?.Plugins?.PokeHub;
+  if (!p) throw new Error('ponte do Android indisponível (abra pelo app instalado)');
+  return p;
+};
+
+export const noAndroid = () => !!globalThis.Capacitor?.Plugins?.PokeHub;
+
+// ---------- conexão com o jogo (interface igual à do pacote ws) ----------
+
+const abertos = new Map();
+let ouvindo = false;
+let sequencia = 0;
+
+function ouvirConexoes() {
+  if (ouvindo) return;
+  ouvindo = true;
+  ponte().addListener('conexao', (e) => abertos.get(e.id)?.aoEvento(e));
+}
+
+export class SocketNativo extends Emissor {
+  constructor(url, { origem, userAgent } = {}) {
+    super();
+    this.id = `c${++sequencia}-${Date.now().toString(36)}`;
+    this.readyState = 0;
+    abertos.set(this.id, this);
+    ouvirConexoes();
+    // O ping de 25 s vai pelo lado nativo: com a tela apagada, os relógios da tela atrasam.
+    ponte().abrir({ id: this.id, url, origem, userAgent, pingTexto: JSON.stringify({ t: 'ping' }), pingMs: PING_MS })
+      .catch((erro) => this.aoEvento({ tipo: 'fechado', codigo: 1006, razao: erro?.message ?? 'falha ao abrir' }));
+  }
+
+  aoEvento(e) {
+    switch (e.tipo) {
+      case 'aberto':
+        this.readyState = 1;
+        this.emit('open');
+        break;
+      case 'mensagem':
+        this.emit('message', e.texto ?? '');
+        break;
+      case 'erro':
+        if (this.listenerCount('error')) this.emit('error', { message: e.erro ?? 'erro de conexão' });
+        break;
+      case 'fechado':
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        abertos.delete(this.id);
+        this.emit('close', Number(e.codigo) || 1006, e.razao ?? '');
+        break;
+      default:
+    }
+  }
+
+  send(texto) {
+    if (this.readyState !== 1) throw new Error('conexão não está aberta');
+    ponte().enviar({ id: this.id, texto: String(texto) }).catch(() => {});
+  }
+
+  close(codigo = 1000, razao = '') {
+    if (this.readyState >= 2) return;
+    this.readyState = 2;
+    ponte().fechar({ id: this.id, codigo, razao: String(razao ?? '') }).catch(() => {});
+  }
+}
+
+export function registrarConexao() {
+  definirSocketPadrao((url, opcoes) => new SocketNativo(url, opcoes));
+}
+
+// ---------- cofre das contas ----------
+
+const CHAVE_CONTA = 'conta/';
+
+export const cofre = {
+  async contas() {
+    const { chaves } = await ponte().cofreChaves();
+    const lista = [];
+    for (const k of chaves.filter((c) => c.startsWith(CHAVE_CONTA))) {
+      try {
+        const { valor } = await ponte().cofreLer({ chave: k });
+        const c = valor ? JSON.parse(valor) : null;
+        if (c?.nick && c?.token && c?.dispositivo) lista.push(c);
+      } catch { /* entrada ilegível: fica de fora */ }
+    }
+    // A ordem em que as contas entraram no app.
+    return lista.sort((a, b) => (a.desde ?? 0) - (b.desde ?? 0));
+  },
+  async guardarConta({ nick, token, dispositivo, desde }) {
+    await ponte().cofreGuardar({ chave: CHAVE_CONTA + encodeURIComponent(nick), valor: JSON.stringify({ nick, token, dispositivo, desde: desde ?? Date.now() }) });
+  },
+  async apagarConta(nick) {
+    await ponte().cofreApagar({ chave: CHAVE_CONTA + encodeURIComponent(nick) });
+  },
+};
+
+// ---------- o resto da ponte ----------
+
+export const android = {
+  entrar: () => ponte().entrar(),
+  userAgent: async () => (await ponte().userAgent()).valor,
+  servico: (ativo, texto) => ponte().servico({ ativo, texto }),
+  bateria: () => ponte().bateria(),
+  pedirSemOtimizacao: () => ponte().pedirSemOtimizacao(),
+  abrirInicioAutomatico: () => ponte().abrirInicioAutomatico(),
+  abrirAjustesDoApp: () => ponte().abrirAjustesDoApp(),
+  pedirNotificacoes: () => ponte().pedirNotificacoes(),
+};

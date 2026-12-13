@@ -3,16 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; connect-src 'self' https://pokeidle.io https://pokeidleguide.io wss://pokeidle.io; img-src 'self' data: https:; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; connect-src 'self' https://pokeidle.io https://pokeidleguide.io; img-src 'self' data: https:; style-src 'self'">
   <title>PokeHubIdle</title>
   <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-  <main>
+  <header>
     <h1>PokeHubIdle</h1>
-    <p id="versao">Carregando…</p>
-    <ul id="conferencia"></ul>
-    <p class="nota">Etapa 1: só confere se o núcleo roda neste celular. As contas entram na etapa 2.</p>
+    <p id="versao" class="discreto">Carregando…</p>
+  </header>
+  <main>
+    <p id="aviso" class="aviso" hidden></p>
+
+    <section aria-labelledby="t-contas">
+      <div class="titulo-secao">
+        <h2 id="t-contas">Contas</h2>
+        <span id="contagem" class="discreto"></span>
+      </div>
+      <ul id="contas" class="contas"></ul>
+      <p id="sem-contas" class="discreto" hidden>Nenhuma conta ainda. Feche o hub do PC antes de entrar: cada conta aceita uma conexão só.</p>
+      <button id="adicionar" type="button" class="principal">Adicionar conta</button>
+    </section>
+
+    <section aria-labelledby="t-tela">
+      <h2 id="t-tela">Tela apagada</h2>
+      <p class="discreto">Para o Android não fechar o app com a tela apagada:</p>
+      <ul id="ajustes" class="ajustes"></ul>
+    </section>
+
+    <section aria-labelledby="t-registro">
+      <h2 id="t-registro">Registro</h2>
+      <ol id="registro" class="registro"></ol>
+    </section>
   </main>
   <script type="module" src="app.js"></script>
 </body>
