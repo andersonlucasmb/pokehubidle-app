@@ -132,3 +132,9 @@ h2.sub { margin-top: 24px; }
 .jogo-linha strong { font-weight: 600; }
 .jogo-linha.atencao { color: var(--atencao); }
 .abas button { font-size: 0.8rem; padding: 6px 2px; }
+
+h3 { font-size: 0.95rem; margin: 16px 0 4px; }
+.obs-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.obs-preco { font-size: 0.86rem; color: var(--discreto); }
+.obs-preco.abaixo { color: var(--ok); font-weight: 600; }
+.cotacao { background: var(--fundo); border-radius: 8px; padding: 8px 10px; color: var(--texto); }

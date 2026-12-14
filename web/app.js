@@ -66,7 +66,7 @@ const botao = (texto, aoTocar, props = {}) => el('button', { type: 'button', onc
 function anotar(texto) {
   registro.unshift(`${hora()} ${texto}`);
   if (registro.length > 200) registro.length = 200;
-  if (abaAtual === 'registro') desenharRegistro();
+  if (abaAtual === 'ajustes' && $('bloco-registro').open) desenharRegistro();
 }
 function desenharRegistro() {
   $('registro').replaceChildren(...registro.slice(0, 120).map((t) => el('li', { texto: t })));
@@ -93,8 +93,8 @@ function mostrarAba(nome) {
   if (nome === 'contas') desenharContas();
   if (nome === 'cacar') prepararCacar();
   if (nome === 'jogo') desenharJogo();
-  if (nome === 'ajustes') { desenharMedicao(); desenharReab(); desenharAvisos(); desenharAjustes(); }
-  if (nome === 'registro') desenharRegistro();
+  if (nome === 'mercado') desenharMercado();
+  if (nome === 'ajustes') { desenharMedicao(); desenharReab(); desenharAvisos(); desenharAjustes(); desenharRegistro(); }
 }
 
 // ---------- contas ----------
@@ -316,6 +316,170 @@ function desenharGaleria() {
   $('galeria-lista').replaceChildren(...(r.itens.length ? r.itens.slice(0, 100).map((x) => el('li', {
     texto: `${new Date(x.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.nick} · ${x.tipo === 'drop' ? `${x.qtd > 1 ? `${x.qtd}× ` : ''}${x.nome}${x.de ? ` de ${x.de}` : ''}` : `${x.nome}${x.nivel ? ` nv ${x.nivel}` : ''}${x.tipo === 'ovo' ? ' (ovo)' : ''}`}${x.hunt ? ` · ${x.hunt}` : ''}`,
   })) : [el('li', { class: 'discreto', texto: 'Nada ainda. Os shiny e drops raros aparecem aqui quando acontecem.' })]));
+}
+
+// ---------- mercado, compras, loja, finanças e precificar ----------
+
+const preencherContas = (sel, { todas = false } = {}) => {
+  const nicks = [...ctl.hub.sessoes.keys()];
+  const antes = sel.value;
+  sel.replaceChildren(...(todas ? [el('option', { value: '', texto: 'Todas' })] : []), ...nicks.map((n) => el('option', { value: n, texto: n })));
+  if (nicks.includes(antes) || (todas && antes === '')) sel.value = antes;
+};
+const moedaTexto = (m) => (m === 'orb' ? 'gemas' : 'de ouro');
+const itemPeloNome = (texto) => {
+  const t = String(texto ?? '').trim().toLowerCase();
+  if (!t) return null;
+  const cat = ctl.mercado.estado().catalogo;
+  return cat.find((x) => x.nome.toLowerCase() === t) ?? cat.find((x) => x.nome.toLowerCase().includes(t)) ?? null;
+};
+let cotacaoAtual = null;
+
+function desenharMercado() {
+  const e = ctl.mercado.estado();
+  $('mercado-ativo').checked = e.config.ativo;
+  $('mercado-cada').value = String(e.config.aCadaMin);
+  $('mercado-lido').textContent = e.lidoEm ? `Preços lidos às ${new Date(e.lidoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (${new Date(e.lidoEm).toLocaleDateString('pt-BR')}).` : 'Os preços ainda não foram lidos.';
+  $('mercado-catalogo').replaceChildren(...e.catalogo.map((x) => el('option', { value: x.nome })));
+  $('mercado-observados').replaceChildren(...(e.observados.length ? e.observados.map((o) => {
+    const l = o.linha;
+    const precos = l ? [`ouro ${l.minGold != null ? inteiro(l.minGold) : '—'}`, `gemas ${l.minOrb != null ? inteiro(l.minOrb) : '—'}`, `${inteiro(l.anuncios)} anúncios`].join(' · ') : 'sem leitura ainda';
+    const alvos = [o.alvoGold != null ? `ouro até ${inteiro(o.alvoGold)}` : null, o.alvoOrb != null ? `gemas até ${inteiro(o.alvoOrb)}` : null].filter(Boolean).join(' · ');
+    return el('li', {},
+      el('div', { class: 'obs-topo' }, el('strong', { texto: o.nome }), botao('Tirar', () => tirarObservado(o.itemId), { class: 'discreto-btn' })),
+      el('p', { class: `obs-preco${o.abaixo ? ' abaixo' : ''}`, texto: `${precos}${alvos ? ` · aviso: ${alvos}` : ''}${o.abaixo ? ' · abaixo do seu alvo' : ''}` }),
+      el('div', { class: 'botoes' }, botao('Comprar', () => prepararCompra(o.nome))),
+    );
+  }) : [el('li', { class: 'discreto', texto: 'Nenhum item observado.' })]));
+  $('mercado-ofertas').replaceChildren(...(e.avaliados.length ? e.avaliados.slice(0, 10).map((o) => el('li', {},
+    `${o.nome}: ${inteiro(o.min)} ${o.nomeMoeda} (média ${inteiro(o.media)}, ${o.veredito?.nome ?? ''}${o.lucroUn > 0 ? `, revenda +${inteiro(o.lucroUn)}/un` : ''}) `,
+    botao('Comprar', () => prepararCompra(o.nome, o.moeda)),
+  )) : [el('li', { class: 'discreto', texto: e.lidoEm ? 'Nenhuma oferta abaixo da média agora.' : 'Leia os preços para ver as ofertas.' })]));
+  for (const sel of ['compra-conta', 'loja-conta', 'fin-conta']) preencherContas($(sel), { todas: sel === 'fin-conta' });
+  $('compra-gemas').checked = e.gemas;
+  $('compra-moeda').querySelector('option[value="orb"]').disabled = !e.gemas;
+  desenharCompras();
+  desenharLoja();
+  desenharFinancas();
+}
+
+async function salvarMonitor() {
+  const e = ctl.mercado.estado();
+  await ctl.mercado.salvarConfig({ ...e.config, ativo: $('mercado-ativo').checked, aCadaMin: lerNumero($('mercado-cada').value) || 10 });
+  desenharMercado();
+}
+
+async function observar() {
+  const item = itemPeloNome($('mercado-busca').value);
+  if (!item) { avisar('Item não encontrado no catálogo (as contas precisam ter conectado).', 5000); return; }
+  const e = ctl.mercado.estado();
+  const ouro = $('mercado-alvo-ouro').value.trim();
+  const gemas = $('mercado-alvo-gemas').value.trim();
+  await ctl.mercado.salvarConfig({ ...e.config, observados: [...e.config.observados, { itemId: item.itemId, nome: item.nome, alvoGold: ouro ? lerNumero(ouro) : null, alvoOrb: gemas ? lerNumero(gemas) : null }] });
+  $('mercado-busca').value = '';
+  $('mercado-alvo-ouro').value = '';
+  $('mercado-alvo-gemas').value = '';
+  desenharMercado();
+}
+
+async function tirarObservado(itemId) {
+  const e = ctl.mercado.estado();
+  await ctl.mercado.salvarConfig({ ...e.config, observados: e.config.observados.filter((o) => o.itemId !== itemId) });
+  desenharMercado();
+}
+
+function prepararCompra(nome, moeda = 'gold') {
+  $('bloco-comprar').open = true;
+  $('compra-item').value = nome;
+  if (moeda === 'orb' && ctl.mercado.gemas) $('compra-moeda').value = 'orb';
+  else $('compra-moeda').value = 'gold';
+  cotacaoAtual = null;
+  $('compra-confirmar').hidden = true;
+  $('compra-cotacao').textContent = 'Escolha a quantidade e toque em Ver o preço.';
+  $('bloco-comprar').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function cotar() {
+  const nick = $('compra-conta').value;
+  const item = itemPeloNome($('compra-item').value);
+  if (!nick || !item) { $('compra-cotacao').textContent = 'Escolha a conta e o item.'; return; }
+  $('compra-confirmar').hidden = true;
+  cotacaoAtual = null;
+  $('compra-cotacao').textContent = 'Pedindo o preço ao jogo…';
+  const r = await ctl.mercado.cotar(nick, { itemId: item.itemId, moeda: $('compra-moeda').value, qtd: lerNumero($('compra-qtd').value) });
+  if (!r.ok) { $('compra-cotacao').textContent = `Sem preço: ${r.motivo}.`; return; }
+  const c = r.cotacao;
+  if (!(c.qtd > 0)) { $('compra-cotacao').textContent = 'Ninguém está vendendo esse item agora.'; return; }
+  cotacaoAtual = { nick, ...c };
+  const partes = [`${inteiro(c.qtd)}× ${c.nome} por até ${inteiro(c.total)} ${moedaTexto(c.moeda)} (até ${inteiro(c.precoMax)} cada)`, `a conta tem ${inteiro(c.saldo)} ${moedaTexto(c.moeda)}`];
+  if (c.daCasa?.length) partes.push(`inclui anúncio de conta sua (${c.daCasa.join(', ')})`);
+  if (c.preso) partes.push('item que fica preso na conta (não dá para anunciar de novo)');
+  partes.push('o preço vale por 1 min');
+  $('compra-cotacao').textContent = partes.join(' · ');
+  $('compra-confirmar').hidden = false;
+}
+
+function confirmarCompra() {
+  if (!cotacaoAtual) return;
+  const c = cotacaoAtual;
+  if (!confirm(`Comprar ${inteiro(c.qtd)}× ${c.nome} por até ${inteiro(c.total)} ${moedaTexto(c.moeda)} na conta ${c.nick}?`)) return;
+  const r = ctl.mercado.comprarLote(c.nick, c.seq);
+  cotacaoAtual = null;
+  $('compra-confirmar').hidden = true;
+  $('compra-cotacao').textContent = r.ok ? `Compra enviada: ${r.registro.descricao}. O resultado aparece abaixo quando o jogo responder.` : `Não comprou: ${r.motivo}.`;
+  desenharCompras();
+}
+
+function desenharCompras() {
+  const h = ctl.mercado.contexto().historico;
+  $('compra-historico').replaceChildren(...(h.length ? h.slice(0, 10).map((r) => el('li', {
+    texto: `${new Date(r.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${r.nick} · ${r.descricao} · ${inteiro(r.valor)} ${moedaTexto(r.moeda)} · ${r.estadoTexto}`,
+  })) : [el('li', { class: 'discreto', texto: 'Nenhuma compra pelo app ainda.' })]));
+}
+
+function desenharLoja() {
+  const nick = $('loja-conta').value;
+  const antes = $('loja-item').value;
+  const op = nick ? ctl.estadoReab(nick).opcoes : { pocoes: [], revives: [], bolas: [] };
+  const todas = [...op.pocoes, ...op.revives, ...op.bolas];
+  $('loja-item').replaceChildren(...(todas.length ? todas.map((o) => el('option', { value: `${o.kind}:${o.id}`, texto: `${o.nome} — ${inteiro(o.preco)} de ouro` })) : [el('option', { value: '', texto: 'A lista chega com a conta online' })]));
+  if (todas.some((o) => `${o.kind}:${o.id}` === antes)) $('loja-item').value = antes;
+}
+
+function comprarNaLoja() {
+  const nick = $('loja-conta').value;
+  const [kind, id] = $('loja-item').value.split(':');
+  const qtd = lerNumero($('loja-qtd').value);
+  const nome = $('loja-item').selectedOptions[0]?.textContent.split(' — ')[0] ?? 'item';
+  if (!nick || !kind) return;
+  if (!confirm(`Comprar ${inteiro(qtd)} ${nome} na loja de ouro para ${nick}?`)) return;
+  const r = ctl.mercado.comprarNaLoja(nick, { kind, id: Number(id), qtd });
+  avisar(r.ok ? `Compra na loja enviada: ${inteiro(qtd)} ${nome} por ${inteiro(r.custo)} de ouro.` : `Não comprou: ${r.motivo}.`, 6000);
+}
+
+function desenharFinancas() {
+  const ex = ctl.mercado.extrato($('fin-conta').value || null, Number($('fin-dias').value));
+  const nomes = { ouro: 'Ouro', gemas: 'Gemas', diamantes: 'Diamantes' };
+  $('fin-moedas').replaceChildren(...Object.entries(ex.porMoeda).map(([m, v]) => el('div', {}, el('dt', { texto: `${nomes[m] ?? m} (saldo)` }), el('dd', { texto: `${v.saldo >= 0 ? '+' : ''}${curto(v.saldo)}` }))));
+  $('fin-categorias').replaceChildren(...(ex.porCategoria.length ? ex.porCategoria.map((c) => el('li', { texto: `${c.nome}: ${c.total >= 0 ? '+' : ''}${inteiro(c.total)} ${c.moeda} (${c.n})` })) : [el('li', { class: 'discreto', texto: 'Nada no período. Vendas, compras e diamantes entram aqui quando o app vê.' })]));
+  $('fin-lancamentos').replaceChildren(...ex.lancamentos.slice(0, 30).map((l) => el('li', {
+    texto: `${new Date(l.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${l.nick} · ${l.desc} · ${l.valor >= 0 ? '+' : ''}${inteiro(l.valor)} ${l.moeda}`,
+  })));
+}
+
+function calcularPreco() {
+  const r = ctl.mercado.simular({
+    tipo: $('prec-tipo').value, moeda: $('prec-moeda').value, preco: lerNumero($('prec-preco').value),
+    qtd: lerNumero($('prec-qtd').value) || 1, dias: lerNumero($('prec-dias').value) || 7, receber: lerNumero($('prec-receber').value),
+  });
+  const m = moedaTexto($('prec-moeda').value);
+  const partes = [];
+  if (r.ok) {
+    partes.push(`Total ${inteiro(r.total)} ${m}, taxa ${inteiro(r.taxa)} (${r.pctEfetivo.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%), você recebe ${inteiro(r.liquido)}`);
+    if (r.diaria) partes.push(`diária do anúncio: ${inteiro(r.diaria.total)} em ${r.diaria.dias} dias`);
+  } else if (r.erro && lerNumero($('prec-preco').value)) partes.push(r.erro);
+  if (r.paraReceber) partes.push(`para receber ${inteiro(r.paraReceber.liquido)}, anuncie a ${inteiro(r.paraReceber.preco)} cada`);
+  $('prec-resultado').textContent = partes.join(' · ') || 'Digite o preço ou quanto quer receber.';
 }
 
 // ---------- trocar hunt ----------
@@ -595,6 +759,23 @@ function ligarTela() {
   $('passe-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ passe: ev.target.checked }); anotar(`Resgate do Passe ${ev.target.checked ? 'ligado' : 'desligado'}`); });
   $('chocadeira-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ chocadeira: ev.target.checked }); anotar(`Chocadeira automática ${ev.target.checked ? 'ligada' : 'desligada'}`); });
   $('galeria-conta').addEventListener('change', desenharGaleria);
+  $('mercado-ativo').addEventListener('change', salvarMonitor);
+  $('mercado-cada').addEventListener('change', salvarMonitor);
+  $('mercado-atualizar').addEventListener('click', () => { const r = ctl.mercado.atualizar(); avisar(r.ok ? 'Lendo os preços…' : `Não leu: ${r.motivo}.`, 4000); });
+  $('mercado-observar').addEventListener('click', observar);
+  $('compra-cotar').addEventListener('click', cotar);
+  $('compra-confirmar').addEventListener('click', confirmarCompra);
+  $('compra-gemas').addEventListener('change', async (ev) => {
+    if (ev.target.checked && !confirm('Liberar compras em Gemas? Cada compra continua precisando do seu toque em Confirmar.')) { ev.target.checked = false; return; }
+    await ctl.mercado.ligarGemas(ev.target.checked);
+    desenharMercado();
+  });
+  $('loja-conta').addEventListener('change', desenharLoja);
+  $('loja-comprar').addEventListener('click', comprarNaLoja);
+  $('fin-conta').addEventListener('change', desenharFinancas);
+  $('fin-dias').addEventListener('change', desenharFinancas);
+  $('prec-calcular').addEventListener('click', calcularPreco);
+  $('bloco-registro').addEventListener('toggle', () => { if ($('bloco-registro').open) desenharRegistro(); });
   $('galeria-tipo').addEventListener('change', desenharGaleria);
   $('medicao-parar').addEventListener('click', pararMedicao);
   $('backup-importar').addEventListener('change', importar);
@@ -618,6 +799,7 @@ async function iniciar() {
   });
   ctl.on('mudou', () => desenharContas());
   ctl.on('galeria', () => { if (abaAtual === 'jogo') desenharGaleria(); });
+  ctl.on('mercado', () => { if (abaAtual === 'mercado') desenharMercado(); });
   ctl.on('aviso', (a) => {
     if (document.hidden) android.notificar(a).catch((erro) => anotar(`Aviso no celular: ${erro.message}`));
     else avisar(`${a.titulo}${a.texto ? ` — ${a.texto}` : ''}`, 12_000);

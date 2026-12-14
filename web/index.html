@@ -58,6 +58,92 @@
       <ol id="galeria-lista" class="historico"></ol>
     </section>
 
+    <section id="aba-mercado" class="aba" aria-labelledby="t-mercado" hidden>
+      <h2 id="t-mercado">Mercado</h2>
+      <p class="discreto">Ler o mercado nunca compra. Compra no Mercado só sai do seu toque em Confirmar; em Gemas, só com a opção ligada; diamantes nunca.</p>
+
+      <details id="bloco-monitor" open>
+        <summary>Preços</summary>
+        <label class="linha alternar"><input type="checkbox" id="mercado-ativo"> Ler os preços sozinho</label>
+        <div class="campos dois">
+          <label>A cada (min) <input id="mercado-cada" type="text" inputmode="numeric"></label>
+          <button id="mercado-atualizar" type="button">Ler agora</button>
+        </div>
+        <p id="mercado-lido" class="discreto"></p>
+        <h3>Itens que você observa</h3>
+        <ul id="mercado-observados" class="regras"></ul>
+        <div class="campos">
+          <label>Observar item <input id="mercado-busca" type="text" placeholder="Digite parte do nome" list="mercado-catalogo"></label>
+          <datalist id="mercado-catalogo"></datalist>
+        </div>
+        <div class="campos dois">
+          <label>Avisar com ouro até <input id="mercado-alvo-ouro" type="text" inputmode="numeric"></label>
+          <label>Avisar com gemas até <input id="mercado-alvo-gemas" type="text" inputmode="numeric"></label>
+        </div>
+        <button id="mercado-observar" type="button">Incluir na lista</button>
+        <h3>Ofertas abaixo da média</h3>
+        <ul id="mercado-ofertas" class="historico"></ul>
+      </details>
+
+      <details id="bloco-comprar">
+        <summary>Comprar em quantidade</summary>
+        <div class="campos dois">
+          <label>Conta <select id="compra-conta"></select></label>
+          <label>Moeda <select id="compra-moeda"><option value="gold">Ouro</option><option value="orb">Gemas</option></select></label>
+        </div>
+        <div class="campos dois">
+          <label>Item <input id="compra-item" type="text" list="mercado-catalogo" placeholder="Nome do item"></label>
+          <label>Quantidade <input id="compra-qtd" type="text" inputmode="numeric" value="1"></label>
+        </div>
+        <button id="compra-cotar" type="button">Ver o preço</button>
+        <p id="compra-cotacao" class="discreto"></p>
+        <button id="compra-confirmar" type="button" class="principal" hidden>Confirmar compra</button>
+        <label class="linha alternar"><input type="checkbox" id="compra-gemas"> Liberar compras em Gemas</label>
+        <h3>Compras feitas pelo app</h3>
+        <ol id="compra-historico" class="historico"></ol>
+      </details>
+
+      <details id="bloco-loja">
+        <summary>Loja de ouro</summary>
+        <div class="campos dois">
+          <label>Conta <select id="loja-conta"></select></label>
+          <label>Quantidade <input id="loja-qtd" type="text" inputmode="numeric" value="1000"></label>
+        </div>
+        <label>Item <select id="loja-item"></select></label>
+        <button id="loja-comprar" type="button">Comprar na loja</button>
+      </details>
+
+      <details id="bloco-financas">
+        <summary>Finanças</summary>
+        <div class="campos dois">
+          <label>Conta <select id="fin-conta"></select></label>
+          <label>Período <select id="fin-dias"><option value="1">Hoje</option><option value="7" selected>7 dias</option><option value="30">30 dias</option></select></label>
+        </div>
+        <dl id="fin-moedas" class="numeros"></dl>
+        <ul id="fin-categorias" class="historico"></ul>
+        <h3>Lançamentos</h3>
+        <ol id="fin-lancamentos" class="historico"></ol>
+      </details>
+
+      <details id="bloco-precificar">
+        <summary>Precificar (simulador de anúncio)</summary>
+        <div class="campos dois">
+          <label>O quê <select id="prec-tipo"><option value="item">Item</option><option value="pokemon">Pokémon</option></select></label>
+          <label>Moeda <select id="prec-moeda"><option value="gold">Ouro</option><option value="orb">Gemas</option></select></label>
+        </div>
+        <div class="campos dois">
+          <label>Preço por unidade <input id="prec-preco" type="text" inputmode="numeric"></label>
+          <label>Quantidade <input id="prec-qtd" type="text" inputmode="numeric" value="1"></label>
+        </div>
+        <div class="campos dois">
+          <label>Dias do anúncio <input id="prec-dias" type="text" inputmode="numeric" value="7"></label>
+          <label>Quero receber (opcional) <input id="prec-receber" type="text" inputmode="numeric"></label>
+        </div>
+        <button id="prec-calcular" type="button">Calcular</button>
+        <p id="prec-resultado" class="discreto"></p>
+      </details>
+    </section>
+
     <section id="aba-ajustes" class="aba" aria-labelledby="t-ajustes" hidden>
       <h2 id="t-ajustes" class="oculto">Ajustes</h2>
 
@@ -112,21 +198,21 @@
           <label class="botao-arquivo">Importar<input id="backup-importar" type="file" accept=".json,application/json"></label>
         </div>
       </details>
+      <details id="bloco-registro">
+        <summary>Registro</summary>
+        <ol id="registro" class="registro"></ol>
+      </details>
       <p id="versao" class="discreto rodape"></p>
     </section>
 
-    <section id="aba-registro" class="aba" aria-labelledby="t-registro" hidden>
-      <h2 id="t-registro">Registro</h2>
-      <ol id="registro" class="registro"></ol>
-    </section>
   </main>
 
   <nav class="abas" aria-label="Seções">
     <button type="button" data-aba="contas" aria-current="page">Contas</button>
     <button type="button" data-aba="cacar">Onde caçar</button>
     <button type="button" data-aba="jogo">Jogo</button>
+    <button type="button" data-aba="mercado">Mercado</button>
     <button type="button" data-aba="ajustes">Ajustes</button>
-    <button type="button" data-aba="registro">Registro</button>
   </nav>
 
   <dialog id="dialogo-hunt">

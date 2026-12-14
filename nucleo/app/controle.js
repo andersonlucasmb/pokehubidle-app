@@ -26,6 +26,7 @@ import { avisoDaGuerra, precisaLerTermos, precisaPedirGuerra, precisaPedirTorre,
 import { condicoesDoVoto, lerVoto, precisaConsultarVoto, situacaoDoVoto } from '../voto.js';
 import { condicoesDoInicial, situacaoDoInicial } from '../inicial.js';
 import { avisoDeMensagem } from '../avisos-eventos.js';
+import { MercadoDoApp } from './mercado.js';
 
 export { TIPOS_GALERIA };
 
@@ -37,7 +38,7 @@ export const CHAVES = Object.freeze({
 });
 
 // Tipos de aviso que fazem sentido no app agora (os de lives, mercado e afins chegam depois).
-export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'chocadeira', 'evento', 'prey', 'passe', 'termos', 'mensagem', 'voto', 'inicial'];
+export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'chocadeira', 'evento', 'prey', 'passe', 'termos', 'mensagem', 'voto', 'inicial', 'mercado', 'compra', 'venda'];
 export const ROTULOS_AVISO = Object.fromEntries(TIPOS_AVISO);
 
 const ESPERA = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -83,6 +84,7 @@ export class Controle extends Emissor {
     this.avisadosDoJogo = new Set();
     this.timers = [];
     this.ligarEventos();
+    this.mercado = new MercadoDoApp(this);
   }
 
   log(texto) { this.emit('log', texto); }
@@ -144,6 +146,7 @@ export class Controle extends Emissor {
     if (p) this.prefs = normalizarPrefs(p);
     this.vigia = new Vigia({ avisados: await lerJson(this.armazem, CHAVES.avisados, {}) });
     this.galeria = new Galeria(await lerJson(this.armazem, CHAVES.galeria, []), { agora: this.agora });
+    await this.mercado.carregar();
   }
 
   async salvarReab() {
@@ -179,6 +182,7 @@ export class Controle extends Emissor {
       this.setInterval(() => this.rodada('Passe', () => this.rodadaPasse()), 10_000),
       this.setInterval(() => this.rodada('Leituras do jogo', () => this.rodadaLeiturasDoJogo()), 60_000),
       this.setInterval(() => this.rodada('Galeria', () => this.salvarGaleria()), 60_000),
+      this.setInterval(() => this.rodada('Mercado', () => this.mercado.rodada()), 60_000),
     );
   }
 
@@ -191,6 +195,7 @@ export class Controle extends Emissor {
 
   encerrar() {
     this.salvarGaleria();
+    this.mercado.salvarPendentes();
     for (const t of this.timers) this.clearInterval(t);
     this.timers = [];
     this.hub.encerrar();
@@ -576,7 +581,7 @@ export class Controle extends Emissor {
     }
     const sessoes = [...this.hub.sessoes.values()];
     const mod = this.caca.jogo?.mod;
-    return condicoesDoHub({ contas, extras, agora })
+    return condicoesDoHub({ contas, extras, agora, ...this.mercado.condicoes() })
       .concat(lembretesDoDia({
         contas: sessoes.filter((x) => x.status === 'online').map((x) => ({ nick: x.nick, nivel: x.conta?.level, tipoDoDia: x.conta?.diaSazonal?.tipo, passeUltimo: x.conta?.passe?.ultimo, passeDegrau: x.conta?.passe?.degrau })),
         agora,
