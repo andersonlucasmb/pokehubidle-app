@@ -4,7 +4,7 @@
 
 import { VERSAO } from './versao.js';
 import { montarConfig } from './nucleo/config-padrao.js';
-import { Controle, ROTULOS_AVISO, TIPOS_DO_APP } from './nucleo/app/controle.js';
+import { Controle, ROTULOS_AVISO, TIPOS_DO_APP, TIPOS_GALERIA } from './nucleo/app/controle.js';
 import { Medidor } from './nucleo/app/medidor.js';
 import { android, aoMudarRede, armazem, buscar, cofre, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
 
@@ -92,6 +92,7 @@ function mostrarAba(nome) {
   if (!ctl) return;
   if (nome === 'contas') desenharContas();
   if (nome === 'cacar') prepararCacar();
+  if (nome === 'jogo') desenharJogo();
   if (nome === 'ajustes') { desenharMedicao(); desenharReab(); desenharAvisos(); desenharAjustes(); }
   if (nome === 'registro') desenharRegistro();
 }
@@ -125,6 +126,7 @@ function cartaoDaConta(c) {
     el('span', {}, `Revives: ${inteiro(e.revives?.qtd)}`),
     c.reabLigado ? el('span', {}, '· reabastecer ligado') : null,
   ) : null;
+  const relogios = c.relogios?.length ? el('p', { class: 'relogios' }, ...c.relogios.slice(0, 3).map((r) => el('span', { class: r.pronto || r.livre ? 'pronto' : null, texto: textoDoRelogio(r) }))) : null;
   const detalhes = [`online ${duracao(c.msOnline)}`, `${c.quedas} queda${c.quedas === 1 ? '' : 's'}`];
   if (c.semAbatesMin >= 10) detalhes.push(`sem abates há ${c.semAbatesMin} min`);
   if (c.motivo && c.status !== 'online') detalhes.push(c.motivo);
@@ -136,6 +138,7 @@ function cartaoDaConta(c) {
     ondeEsta ? el('p', { class: 'conta-linha', texto: ondeEsta }) : null,
     c.status === 'online' || r ? numeros : null,
     estoque,
+    relogios,
     el('p', { class: 'conta-linha', texto: detalhes.join(' · ') }),
     el('div', { class: 'botoes' },
       ligada ? botao('Pausar', () => pausar(c.nick)) : botao('Conectar', () => retomar(c.nick), { disabled: SEM_RETOMAR.includes(c.status) || noJogo === c.nick }),
@@ -251,6 +254,68 @@ async function verJogo(nick) {
   setTimeout(() => { ctl.retomar(nick); desenharContas(); }, 1500);
   anotar(`${nick}: tela do jogo fechada; a conexão leve volta em instantes`);
   desenharContas();
+}
+
+// ---------- relógios, passe, torre, guerra, voto e galeria ----------
+
+function falta(ms) {
+  const min = Math.max(0, Math.round(ms / 60_000));
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  return h < 48 ? `${h} h ${String(min % 60).padStart(2, '0')}` : `${Math.round(h / 24)} dias`;
+}
+
+function textoDoRelogio(r) {
+  if (r.pronto) return `${r.nome}: pronto`;
+  if (r.livre) return `${r.grupo ? `${r.grupo}: ` : ''}${r.nome}`;
+  return `${r.nome}${r.ate ? ` em ${falta(r.ate - Date.now())}` : ''}`;
+}
+
+function desenharJogo() {
+  if (!ctl) return;
+  $('passe-auto').checked = ctl.prefs.passe?.ligado === true;
+  $('chocadeira-auto').checked = ctl.prefs.chocadeira?.ligado !== false;
+  $('jogo-contas').replaceChildren(...ctl.quadroDoJogo().map((q) => {
+    const linhas = [];
+    if (!q.temEstado) linhas.push(el('p', { class: 'jogo-linha discreto', texto: 'Esperando a conta conectar.' }));
+    const p = q.passe;
+    if (p) {
+      const premio = p.hoje?.free?.length ? ` · hoje: ${p.hoje.free.join(', ')}` : '';
+      linhas.push(el('p', { class: `jogo-linha${!p.jaPegouHoje && p.nivelOk !== false ? ' atencao' : ''}` }, el('strong', { texto: 'Passe: ' }),
+        p.nivelOk === false ? 'libera no nível 10' : `Dia ${p.degrau}${p.jaPegouHoje ? ' resgatado' : ' para resgatar'}${premio}${p.premium ? ' · Premium ativo' : ''}`));
+    }
+    if (q.torre) linhas.push(el('p', { class: 'jogo-linha' }, el('strong', { texto: 'Torre: ' }), `${q.torre.nome.replace(/^Torre: /, '')}${q.torre.detalhe ? ` · ${q.torre.detalhe}` : ''}`));
+    if (q.temGuild && q.guerra) {
+      const g = q.guerra;
+      const partes = [g.inscrita ? 'inscrita' : 'não inscrita', g.posicao ? `posição ${g.posicao}` : null, g.proximaEm ? `próxima em ${falta(g.proximaEm - Date.now())}` : null];
+      linhas.push(el('p', { class: 'jogo-linha' }, el('strong', { texto: 'Guerra de Guilds: ' }), partes.filter(Boolean).join(' · ')));
+    }
+    const v = q.voto;
+    if (v && v.estado !== 'lendo' && v.estado !== 'desligado') {
+      linhas.push(el('p', { class: `jogo-linha${v.estado === 'pronto' ? ' atencao' : ''}` }, el('strong', { texto: 'Voto do IdleHub: ' }), v.estado === 'pronto' ? 'liberado (vote pelo navegador)' : `de novo em ${falta(v.faltaMs)}`));
+    }
+    if (q.termosPendentes) linhas.push(el('p', { class: 'jogo-linha atencao', texto: 'Termos de Uso novos: aceite em Ver o jogo.' }));
+    if (q.relogios.length) linhas.push(el('p', { class: 'relogios' }, ...q.relogios.slice(0, 6).map((r) => el('span', { class: r.pronto || r.livre ? 'pronto' : null, texto: textoDoRelogio(r) }))));
+    return el('li', {}, el('div', { class: 'conta-topo' }, el('span', { class: 'conta-nick', texto: q.nick }), el('span', { class: `conta-status ${q.online ? 'online' : 'atencao'}`, texto: q.online ? 'online' : 'fora' })), ...linhas);
+  }));
+  desenharGaleria();
+}
+
+function desenharGaleria() {
+  const selC = $('galeria-conta');
+  const selT = $('galeria-tipo');
+  const nicks = [...ctl.hub.sessoes.keys()];
+  const c0 = selC.value;
+  const t0 = selT.value;
+  selC.replaceChildren(el('option', { value: '', texto: 'Todas' }), ...nicks.map((n) => el('option', { value: n, texto: n })));
+  selT.replaceChildren(el('option', { value: '', texto: 'Tudo' }), ...Object.entries(TIPOS_GALERIA).map(([k, v]) => el('option', { value: k, texto: v })));
+  selC.value = nicks.includes(c0) ? c0 : '';
+  selT.value = TIPOS_GALERIA[t0] ? t0 : '';
+  const r = ctl.listaDaGaleria({ nick: selC.value || null, tipo: selT.value || null });
+  $('galeria-contagem').textContent = Object.entries(TIPOS_GALERIA).map(([k, v]) => `${v}: ${inteiro(r.contagem[k])}`).join(' · ');
+  $('galeria-lista').replaceChildren(...(r.itens.length ? r.itens.slice(0, 100).map((x) => el('li', {
+    texto: `${new Date(x.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.nick} · ${x.tipo === 'drop' ? `${x.qtd > 1 ? `${x.qtd}× ` : ''}${x.nome}${x.de ? ` de ${x.de}` : ''}` : `${x.nome}${x.nivel ? ` nv ${x.nivel}` : ''}${x.tipo === 'ovo' ? ' (ovo)' : ''}`}${x.hunt ? ` · ${x.hunt}` : ''}`,
+  })) : [el('li', { class: 'discreto', texto: 'Nada ainda. Os shiny e drops raros aparecem aqui quando acontecem.' })]));
 }
 
 // ---------- trocar hunt ----------
@@ -527,6 +592,10 @@ function ligarTela() {
   $('volta-hunt').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ voltaHunt: ev.target.checked }); });
   $('backup-exportar').addEventListener('click', exportar);
   $('medicao-comecar').addEventListener('click', comecarMedicao);
+  $('passe-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ passe: ev.target.checked }); anotar(`Resgate do Passe ${ev.target.checked ? 'ligado' : 'desligado'}`); });
+  $('chocadeira-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ chocadeira: ev.target.checked }); anotar(`Chocadeira automática ${ev.target.checked ? 'ligada' : 'desligada'}`); });
+  $('galeria-conta').addEventListener('change', desenharGaleria);
+  $('galeria-tipo').addEventListener('change', desenharGaleria);
   $('medicao-parar').addEventListener('click', pararMedicao);
   $('backup-importar').addEventListener('change', importar);
 }
@@ -548,6 +617,7 @@ async function iniciar() {
     if (['erro', 'reconectando', 'bloqueada'].includes(e?.status)) conferirVpn();
   });
   ctl.on('mudou', () => desenharContas());
+  ctl.on('galeria', () => { if (abaAtual === 'jogo') desenharGaleria(); });
   ctl.on('aviso', (a) => {
     if (document.hidden) android.notificar(a).catch((erro) => anotar(`Aviso no celular: ${erro.message}`));
     else avisar(`${a.titulo}${a.texto ? ` — ${a.texto}` : ''}`, 12_000);
@@ -583,6 +653,7 @@ async function iniciar() {
     if (document.hidden) return;
     anotarMedicao();
     desenharContas();
+    if (abaAtual === 'jogo') desenharJogo();
     if (abaAtual === 'ajustes') desenharAjustes();
   });
   if (ultimaVpn?.vpn) mostrarAba('ajustes');

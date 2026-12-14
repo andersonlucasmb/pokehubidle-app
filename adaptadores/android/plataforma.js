@@ -121,10 +121,17 @@ export const armazem = {
   chaves: async (prefixo = '') => (await ponte().armazemChaves({ prefixo })).chaves,
 };
 
-// fetch dos dados públicos do jogo pelo lado nativo (a WebView esbarra no CORS do site).
-export async function buscar(url) {
-  const r = await ponte().buscar({ url: String(url) });
-  return { ok: !!r.ok, status: Number(r.status) || 0, text: async () => r.texto ?? '' };
+// fetch pelo lado nativo (a WebView esbarra no CORS do site): os dados públicos do jogo e as duas
+// leituras da conta (Termos e voto). Interface igual à do fetch, no que o núcleo usa.
+export async function buscar(url, opcoes = {}) {
+  const r = await ponte().buscar({
+    url: String(url),
+    metodo: opcoes.method ?? 'GET',
+    cabecalhos: opcoes.headers ?? {},
+    ...(opcoes.body != null ? { corpo: String(opcoes.body) } : {}),
+  });
+  const texto = r.texto ?? '';
+  return { ok: !!r.ok, status: Number(r.status) || 0, text: async () => texto, json: async () => JSON.parse(texto) };
 }
 
 // ---------- o resto da ponte ----------

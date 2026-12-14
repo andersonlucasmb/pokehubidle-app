@@ -17,15 +17,27 @@ import { PREFS_PADRAO, TIPOS_AVISO, Vigia, condicoesDoHub, normalizarPrefs } fro
 import { AbatesParados } from '../painel-extras.js';
 import { inventario } from '../conta-extras.js';
 import { textoDoAvisoVpn } from '../vpn.js';
+import { Galeria, TIPOS as TIPOS_GALERIA } from '../galeria.js';
+import { ChocadeiraAuto } from '../chocadeira-auto.js';
+import { PasseAuto, avisoDoResgate, condicoesDoPremium, situacaoDoPasse, textoDoPremio } from '../passe-auto.js';
+import { relogiosDaConta } from '../relogios.js';
+import { lembretesDoDia } from '../lembretes.js';
+import { avisoDaGuerra, precisaLerTermos, precisaPedirGuerra, precisaPedirTorre, relogioDaTorre, termosPendentes } from '../torre-guerra.js';
+import { condicoesDoVoto, lerVoto, precisaConsultarVoto, situacaoDoVoto } from '../voto.js';
+import { condicoesDoInicial, situacaoDoInicial } from '../inicial.js';
+import { avisoDeMensagem } from '../avisos-eventos.js';
+
+export { TIPOS_GALERIA };
 
 export const CHAVES = Object.freeze({
   reab: 'prefs/reabastecer.json',
   prefs: 'prefs/app.json',
   avisados: 'prefs/avisados.json',
+  galeria: 'dados/galeria.json',
 });
 
 // Tipos de aviso que fazem sentido no app agora (os de lives, mercado e afins chegam depois).
-export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio'];
+export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'chocadeira', 'evento', 'prey', 'passe', 'termos', 'mensagem', 'voto', 'inicial'];
 export const ROTULOS_AVISO = Object.fromEntries(TIPOS_AVISO);
 
 const ESPERA = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -44,6 +56,7 @@ export class Controle extends Emissor {
   constructor({ armazem, buscar, config, relogio = {} }) {
     super();
     this.armazem = armazem;
+    this.buscar = buscar;
     this.agora = relogio.agora ?? (() => Date.now());
     this.setInterval = relogio.setInterval ?? ((f, ms) => setInterval(f, ms));
     this.clearInterval = relogio.clearInterval ?? ((t) => clearInterval(t));
@@ -61,6 +74,13 @@ export class Controle extends Emissor {
     this.reabFalhas = new Map();
     this.reabAvisos = new Map();
     this.vpn = { ativa: false, avisadaEm: 0 };
+    this.galeria = new Galeria([], { agora: this.agora });
+    this.galeriaMudou = false;
+    this.chocadeira = new ChocadeiraAuto();
+    this.passeAuto = new PasseAuto();
+    this.votos = {};
+    this.votoConsultadoEm = {};
+    this.avisadosDoJogo = new Set();
     this.timers = [];
     this.ligarEventos();
   }
@@ -85,6 +105,27 @@ export class Controle extends Emissor {
         const aviso = this.eventos.aoEvento(nick, evento, this.agora(), (id) => this.nomeDoItem(nick, id));
         if (aviso) this.avisar(aviso);
       } catch (e) { this.log(`Avisos: ${e.message}`); }
+      try {
+        const slug = this.hub.sessoes.get(nick)?.conta?.huntSlug ?? null;
+        const nome = slug ? this.caca.porConta.get(nick)?.hunts.find((x) => x.slug === slug)?.nome ?? null : null;
+        if (this.galeria.aoEvento(nick, evento, { hunt: slug ? { slug, nome } : null, nomeDoItem: (id) => this.nomeDoItem(nick, id) }).length) {
+          this.galeriaMudou = true;
+          this.emit('galeria', { nick });
+        }
+      } catch (e) { this.log(`Galeria: ${e.message}`); }
+    });
+    h.on('passe', ({ nick, resgate }) => {
+      this.passeAuto.confirmar(nick);
+      const aviso = avisoDoResgate(nick, resgate, this.nomesDoPasse(nick));
+      if (!aviso) return;
+      this.log(`${nick}: ${aviso.titulo.replace(`${nick}: `, '')}: ${aviso.texto}`);
+      this.avisar(aviso);
+    });
+    h.on('mensagem', (m) => {
+      try {
+        const aviso = avisoDeMensagem(m.nick, m);
+        if (aviso) this.avisar(aviso);
+      } catch (e) { this.log(`Avisos: ${e.message}`); }
     });
   }
 
@@ -102,6 +143,7 @@ export class Controle extends Emissor {
     const p = await lerJson(this.armazem, CHAVES.prefs, null);
     if (p) this.prefs = normalizarPrefs(p);
     this.vigia = new Vigia({ avisados: await lerJson(this.armazem, CHAVES.avisados, {}) });
+    this.galeria = new Galeria(await lerJson(this.armazem, CHAVES.galeria, []), { agora: this.agora });
   }
 
   async salvarReab() {
@@ -112,8 +154,10 @@ export class Controle extends Emissor {
     try { await this.armazem.gravar(CHAVES.prefs, JSON.stringify(this.prefs)); } catch (e) { this.log(`Preferências: não gravou (${e.message})`); }
   }
 
-  async mudarPrefs({ avisosLigado, tipo, tipoLigado, voltaHunt } = {}) {
+  async mudarPrefs({ avisosLigado, tipo, tipoLigado, voltaHunt, chocadeira, passe } = {}) {
     const p = structuredClone(this.prefs);
+    if (chocadeira !== undefined) p.chocadeira = { ligado: !!chocadeira };
+    if (passe !== undefined) p.passe = { ligado: !!passe };
     if (avisosLigado !== undefined) p.avisos.ligado = !!avisosLigado;
     if (tipo && Object.hasOwn(p.avisos.tipos, tipo)) p.avisos.tipos[tipo] = !!tipoLigado;
     if (voltaHunt !== undefined) p.voltaHunt = { ligado: !!voltaHunt };
@@ -131,6 +175,10 @@ export class Controle extends Emissor {
       this.setInterval(() => this.rodada('Reabastecer', () => this.rodadaReabastecer()), 30_000),
       this.setInterval(() => this.rodada('Volta à hunt', () => this.rodadaVoltaHunt()), 2_000),
       this.setInterval(() => this.rodada('Avisos', () => this.rodadaAvisos()), 30_000),
+      this.setInterval(() => this.rodada('Chocadeira', () => this.rodadaChocadeira()), 5_000),
+      this.setInterval(() => this.rodada('Passe', () => this.rodadaPasse()), 10_000),
+      this.setInterval(() => this.rodada('Leituras do jogo', () => this.rodadaLeiturasDoJogo()), 60_000),
+      this.setInterval(() => this.rodada('Galeria', () => this.salvarGaleria()), 60_000),
     );
   }
 
@@ -142,6 +190,7 @@ export class Controle extends Emissor {
   }
 
   encerrar() {
+    this.salvarGaleria();
     for (const t of this.timers) this.clearInterval(t);
     this.timers = [];
     this.hub.encerrar();
@@ -193,8 +242,124 @@ export class Controle extends Emissor {
         estoque: est,
         reabLigado: this.reabLigadoPara(s.nick),
         semAbatesMin: this.semAbates.get(s.nick) ?? 0,
+        relogios: this.relogios(s).slice(0, 4),
       };
     });
+  }
+
+  // ---------- relógios, passe, torre, guerra, voto, galeria (leituras; nada é gasto) ----------
+
+  relogios(s, agora = this.agora()) {
+    try {
+      return relogiosDaConta(s.conta, { ovos: this.caca.jogo?.mod?.chocadeira?.OVO_POR_ID, torre: s.torre }, agora)
+        .filter((r) => (r.ate || r.pronto || r.livre) && r.grupo !== 'Lives' && r.nome !== 'VIP')
+        .sort((a, b) => (b.pronto - a.pronto) || (!!b.livre - !!a.livre) || ((a.ate ?? Infinity) - (b.ate ?? Infinity)));
+    } catch { return []; }
+  }
+
+  nomesDoPasse(nick) {
+    return {
+      nomeDoItem: (id) => this.nomeDoItem(nick, id),
+      nomeDaBola: (id) => this.caca.catalogos(nick)?.catalogoBolas?.find((b) => b.id === Number(id))?.nome ?? null,
+    };
+  }
+
+  // Tudo o que a aba Jogo mostra de cada conta.
+  quadroDoJogo() {
+    const agora = this.agora();
+    return [...this.hub.sessoes.values()].map((s) => {
+      const c = s.conta;
+      let passe = null;
+      try {
+        const sit = situacaoDoPasse(c, this.caca.jogo?.mod?.passe, agora);
+        const nomes = this.nomesDoPasse(s.nick);
+        passe = { ...sit, hoje: sit.hoje ? { ...sit.hoje, free: sit.hoje.free.map((p) => textoDoPremio(p, nomes)), vip: sit.hoje.vip.map((p) => textoDoPremio(p, nomes)) } : null };
+      } catch { passe = null; }
+      return {
+        nick: s.nick,
+        online: s.status === 'online',
+        temEstado: !!c,
+        passe,
+        torre: relogioDaTorre(s.torre, agora),
+        guerra: s.guerra ?? null,
+        temGuild: c?.guild?.id != null,
+        guild: c?.guild?.nome ?? c?.guild?.name ?? null,
+        termosPendentes: termosPendentes(s.termos?.versao, this.caca.jogo?.mod?.termos?.TERMOS_VERSAO ?? null),
+        voto: situacaoDoVoto(this.votos[s.nick], agora),
+        relogios: this.relogios(s, agora),
+      };
+    });
+  }
+
+  listaDaGaleria(filtro = {}) { return this.galeria.lista(filtro); }
+
+  async salvarGaleria() {
+    if (!this.galeriaMudou) return;
+    this.galeriaMudou = false;
+    try { await this.armazem.gravar(CHAVES.galeria, JSON.stringify(this.galeria.paraSalvar())); } catch (e) { this.log(`Galeria: não gravou (${e.message})`); }
+  }
+
+  rodadaChocadeira() {
+    for (const [nick, s] of this.hub.sessoes) {
+      const r = this.chocadeira.passo(nick, s.conta, { ligado: this.prefs.chocadeira?.ligado !== false, podeAgir: s.status === 'online', agora: this.agora() });
+      if (!r) continue;
+      if (r.enviar) {
+        const d = this.hub.comando(nick, r.enviar);
+        if (!d.ok) this.chocadeira.estado(nick).pendente = null;
+        this.log(d.ok ? `${nick}: ${r.log}` : `${nick}: não deu para ${r.log} (${d.motivo})`);
+      } else if (r.parou) this.log(`${nick}: chocadeira automática parada (${r.parou})`);
+    }
+  }
+
+  // Resgate grátis do prêmio do dia: só se você ligar (o Premium nunca é comprado).
+  rodadaPasse() {
+    for (const [nick, s] of this.hub.sessoes) {
+      const r = this.passeAuto.passo(nick, s.conta, { ligado: this.prefs.passe?.ligado === true, podeAgir: s.status === 'online', mod: this.caca.jogo?.mod?.passe, agora: this.agora() });
+      if (!r) continue;
+      if (r.enviar) {
+        const d = this.hub.comando(nick, r.enviar);
+        if (!d.ok) this.passeAuto.estado(nick).enviadoEm = 0;
+        this.log(d.ok ? `${nick}: ${r.log}` : `${nick}: não deu para ${r.log} (${d.motivo})`);
+      } else if (r.parou) this.log(`${nick}: resgate do Passe parado (${r.parou})`);
+    }
+  }
+
+  // Torre a cada 10 min, Guerra a cada 30 min (com guild), Termos a cada 6 h, voto a cada 30 min. Só leitura.
+  async rodadaLeiturasDoJogo() {
+    if (this.hub.guardiao.parado) return;
+    const agora = this.agora();
+    for (const s of this.hub.sessoes.values()) {
+      if (s.status !== 'online' || !s.conta) continue;
+      if (precisaPedirTorre(s.torre, agora) && (!s.torrePedidaEm || agora - s.torrePedidaEm > 5 * 60_000)) {
+        s.torrePedidaEm = agora;
+        this.hub.comando(s.nick, { t: 'torre.info' });
+      } else if (s.conta.guild?.id != null && precisaPedirGuerra(s.guerra, agora) && (!s.guerraPedidaEm || agora - s.guerraPedidaEm > 15 * 60_000)) {
+        s.guerraPedidaEm = agora;
+        this.hub.comando(s.nick, { t: 'guild.pvp.info', forca: 1 });
+      } else if (precisaLerTermos(s.termos, agora) && (!s.termosLidosEm || agora - s.termosLidosEm > 30 * 60_000)) {
+        s.termosLidosEm = agora;
+        await s.lerTermos({ fetch: this.buscar }).catch((e) => this.log(`${s.nick}: não consegui conferir os Termos (${e.message})`));
+      }
+      if (precisaConsultarVoto(this.votos[s.nick], agora) && agora - (this.votoConsultadoEm[s.nick] ?? 0) >= 5 * 60_000) {
+        this.votoConsultadoEm[s.nick] = agora;
+        try {
+          const d = await s.lerVoto({ fetch: this.buscar });
+          if (d && !d.erro) this.votos[s.nick] = lerVoto(d, agora);
+        } catch (e) { this.log(`${s.nick}: não consegui ler o voto do IdleHub (${e.message})`); }
+      }
+      const versao = this.caca.jogo?.mod?.termos?.TERMOS_VERSAO ?? null;
+      const chaveT = `${s.nick}|termos|${versao}`;
+      if (termosPendentes(s.termos?.versao, versao) && !this.avisadosDoJogo.has(chaveT)) {
+        this.avisadosDoJogo.add(chaveT);
+        this.avisar({ tipo: 'termos', titulo: `${s.nick}: aceite os Termos novos no jogo`, texto: 'O PokeIdle tem Termos de Uso novos. Abra Ver o jogo e aceite; o app não aceita por você.' });
+      }
+      const guerra = avisoDaGuerra(s.guerra);
+      const chaveG = `${s.nick}|guerra|${s.guerra?.ultima?.dia ?? ''}|${s.guerra?.posicao ?? ''}`;
+      if (guerra && !this.avisadosDoJogo.has(chaveG)) {
+        this.avisadosDoJogo.add(chaveG);
+        this.avisar({ tipo: 'termos', titulo: `${s.nick}: Guerra de Guilds`, texto: guerra });
+      }
+    }
   }
 
   // ---------- hunts (troca só com o seu toque) ----------
@@ -407,9 +572,18 @@ export class Controle extends Emissor {
         };
       } catch { estoque = null; }
       const proj = this.reabLigadoPara(s.nick) ? projecaoDoDia({ config: this.reab.config, metricas: s.metricas, horas, catalogos: cat, gastoHoje: this.gastoHoje(s.nick) }) : null;
-      extras[s.nick] = { estoque: s.conta ? estoque : null, projecaoReab: proj ? { ...proj, dia: diaDe(agora) } : null, relogios: [] };
+      extras[s.nick] = { estoque: s.conta ? estoque : null, projecaoReab: proj ? { ...proj, dia: diaDe(agora) } : null, relogios: s.conta ? this.relogios(s, agora) : [] };
     }
-    return condicoesDoHub({ contas, extras, agora });
+    const sessoes = [...this.hub.sessoes.values()];
+    const mod = this.caca.jogo?.mod;
+    return condicoesDoHub({ contas, extras, agora })
+      .concat(lembretesDoDia({
+        contas: sessoes.filter((x) => x.status === 'online').map((x) => ({ nick: x.nick, nivel: x.conta?.level, tipoDoDia: x.conta?.diaSazonal?.tipo, passeUltimo: x.conta?.passe?.ultimo, passeDegrau: x.conta?.passe?.degrau })),
+        agora,
+      }))
+      .concat(condicoesDoPremium(sessoes.map((x) => ({ nick: x.nick, premiumAte: situacaoDoPasse(x.conta, mod?.passe, agora).premiumAte })), agora))
+      .concat(condicoesDoInicial(sessoes.filter((x) => x.conta).map((x) => ({ nick: x.nick, inicial: situacaoDoInicial(x.conta, mod?.inicial) }))))
+      .concat(condicoesDoVoto(this.votos, agora));
   }
 
   async rodadaAvisos() {
@@ -439,6 +613,8 @@ export class Controle extends Emissor {
       reabastecer: { config: this.reab.config },
       avisos: this.prefs.avisos,
       voltaHunt: this.prefs.voltaHunt,
+      chocadeira: this.prefs.chocadeira,
+      passe: this.prefs.passe,
     }, null, 1);
   }
 
@@ -456,11 +632,17 @@ export class Controle extends Emissor {
       await this.salvarReab();
       feitos.push(`reabastecer (${this.reab.config.regras.length} regra${this.reab.config.regras.length === 1 ? '' : 's'}, ${this.reab.config.contas.length} conta${this.reab.config.contas.length === 1 ? '' : 's'})`);
     }
-    if (j.avisos || j.voltaHunt) {
-      this.prefs = normalizarPrefs({ ...this.prefs, ...(j.avisos ? { avisos: j.avisos } : {}), ...(j.voltaHunt ? { voltaHunt: j.voltaHunt } : {}) });
+    if (j.avisos || j.voltaHunt || j.chocadeira || j.passe) {
+      this.prefs = normalizarPrefs({
+        ...this.prefs,
+        ...(j.avisos ? { avisos: j.avisos } : {}), ...(j.voltaHunt ? { voltaHunt: j.voltaHunt } : {}),
+        ...(j.chocadeira ? { chocadeira: j.chocadeira } : {}), ...(j.passe ? { passe: j.passe } : {}),
+      });
       await this.salvarPrefs();
       if (j.avisos) feitos.push('avisos');
       if (j.voltaHunt) feitos.push('volta à hunt');
+      if (j.chocadeira) feitos.push('chocadeira');
+      if (j.passe) feitos.push('passe');
     }
     if (!feitos.length) return { ok: false, motivo: 'não achei reabastecer nem avisos nesse arquivo' };
     this.log(`Backup importado: ${feitos.join(', ')}`);

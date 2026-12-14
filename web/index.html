@@ -41,6 +41,23 @@
       <ol id="cacar-lista" class="hunts"></ol>
     </section>
 
+    <section id="aba-jogo" class="aba" aria-labelledby="t-jogo" hidden>
+      <h2 id="t-jogo">Jogo</h2>
+      <p class="discreto">Só leitura, como no hub do PC: o app nunca entra na Torre, não aceita Termos e não gasta diamantes.</p>
+      <label class="linha alternar"><input type="checkbox" id="passe-auto"> Resgatar sozinho o prêmio grátis do Passe do dia</label>
+      <label class="linha alternar"><input type="checkbox" id="chocadeira-auto"> Pôr ovo da bolsa para chocar quando houver chocadeira livre</label>
+      <ul id="jogo-contas" class="contas"></ul>
+
+      <h2 class="sub">Galeria</h2>
+      <p class="discreto">Os shiny capturados, os que saíram de ovo e os drops raros, pelo que o app viu.</p>
+      <div class="campos">
+        <label>Conta <select id="galeria-conta"></select></label>
+        <label>Tipo <select id="galeria-tipo"></select></label>
+      </div>
+      <p id="galeria-contagem" class="discreto"></p>
+      <ol id="galeria-lista" class="historico"></ol>
+    </section>
+
     <section id="aba-ajustes" class="aba" aria-labelledby="t-ajustes" hidden>
       <h2 id="t-ajustes" class="oculto">Ajustes</h2>
 
@@ -107,6 +124,7 @@
   <nav class="abas" aria-label="Seções">
     <button type="button" data-aba="contas" aria-current="page">Contas</button>
     <button type="button" data-aba="cacar">Onde caçar</button>
+    <button type="button" data-aba="jogo">Jogo</button>
     <button type="button" data-aba="ajustes">Ajustes</button>
     <button type="button" data-aba="registro">Registro</button>
   </nav>

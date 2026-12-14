@@ -275,11 +275,29 @@ public class PokeHubPlugin extends Plugin {
     @PluginMethod
     public void buscar(PluginCall call) {
         String url = call.getString("url", "");
-        if (!(url.startsWith("https://pokeidle.io/") || url.startsWith("https://pokeidleguide.io/"))) {
+        String metodo = call.getString("metodo", "GET");
+        boolean leitura = "GET".equals(metodo) && (url.startsWith("https://pokeidle.io/") || url.startsWith("https://pokeidleguide.io/"));
+        // POST só para as duas leituras da conta que a tela oficial faz (Termos aceitos e voto do IdleHub).
+        boolean consulta = "POST".equals(metodo) && (url.equals("https://pokeidle.io/auth/conta") || url.equals("https://pokeidle.io/idlehub/me"));
+        if (!leitura && !consulta) {
             call.reject("endereço fora do jogo");
             return;
         }
-        http.newCall(new Request.Builder().url(url).build()).enqueue(new Callback() {
+        Request.Builder rb = new Request.Builder().url(url);
+        JSObject cab = call.getObject("cabecalhos", new JSObject());
+        if (cab != null) {
+            java.util.Iterator<String> it = cab.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                String v = cab.optString(k, null);
+                if (v != null && !k.equalsIgnoreCase("content-type")) rb.header(k, v);
+            }
+        }
+        if (consulta) {
+            String corpo = call.getString("corpo", "{}");
+            rb.post(okhttp3.RequestBody.create(corpo, okhttp3.MediaType.get("application/json")));
+        }
+        http.newCall(rb.build()).enqueue(new Callback() {
             @Override
             public void onFailure(Call c, IOException erro) {
                 call.reject("sem rede (" + erro.getClass().getSimpleName() + ")");

@@ -137,3 +137,42 @@ test('controle: backup leva as preferências sem sessão; importa o reabastecer.
   assert.equal((await c.importar('não é json')).ok, false);
   c.encerrar();
 });
+
+test('controle: shiny capturado entra na galeria e é guardado; aba Jogo mostra o passe da conta', async () => {
+  const armazem = armazemNaMemoria();
+  const { c, ws } = await montar({ armazem, estado: { passe: { degrau: 3, ultimo: 0 } } });
+  ws.receber({ t: 'batalha', eventos: [{ k: 'capturado', pokemon: { shiny: true, nome: 'Pidgey', level: 12 } }] });
+  ws.receber({ t: 'evento', evento: { k: 'capturado', pokemon: { shiny: true, nome: 'Pidgey', level: 12 } } });
+  c.hub.emit('evento', { nick: 'Ana', evento: { k: 'capturado', pokemon: { shiny: true, nome: 'Rattata', level: 5 } } });
+  const lista = c.listaDaGaleria({ nick: 'Ana' });
+  assert.ok(lista.itens.some((x) => x.nome === 'Rattata' && x.tipo === 'shiny' && x.hunt === 'Rota 1'));
+  await c.salvarGaleria();
+  assert.match((await armazem.ler(CHAVES.galeria)).texto, /Rattata/);
+  const [q] = c.quadroDoJogo();
+  assert.equal(q.nick, 'Ana');
+  assert.ok(q.passe && Number.isFinite(q.passe.degrau));
+  c.encerrar();
+});
+
+test('controle: resgate do Passe vira aviso; leituras pedem a Torre só como consulta', async () => {
+  const { c, ws } = await montar();
+  const avisos = [];
+  c.on('aviso', (a) => avisos.push(a));
+  c.hub.emit('passe', { nick: 'Ana', resgate: { degrau: 4, premios: [] } });
+  assert.match(avisos.at(-1).titulo, /Dia 4 resgatado/);
+  await c.rodadaLeiturasDoJogo();
+  assert.deepEqual(ws.enviados.at(-1), { t: 'torre.info' });
+  assert.ok(!ws.enviados.some((m) => /torre\.(entrar|iniciar|subir)/.test(m.t)), 'nunca entra na Torre');
+  c.encerrar();
+});
+
+test('controle: backup leva chocadeira e passe; resgate do Passe começa desligado', async () => {
+  const { c } = await montar();
+  assert.equal(c.prefs.passe.ligado, false);
+  await c.mudarPrefs({ passe: true, chocadeira: false });
+  const b = JSON.parse(c.exportar());
+  assert.deepEqual([b.passe.ligado, b.chocadeira.ligado], [true, false]);
+  await c.importar(JSON.stringify({ chocadeira: { ligado: true }, passe: { ligado: false } }));
+  assert.deepEqual([c.prefs.passe.ligado, c.prefs.chocadeira.ligado], [false, true]);
+  c.encerrar();
+});
