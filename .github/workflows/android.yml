@@ -30,6 +30,8 @@ jobs:
           java-version: 21
 
       - name: Dependências
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # o Electron é só da versão de PC
         run: npm ci
 
       - name: Testes do núcleo

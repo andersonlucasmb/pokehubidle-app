@@ -657,6 +657,12 @@ function itemDeAjuste(texto, feito, rotuloBotao, acao) {
 async function desenharAjustes() {
   let b;
   try { b = await android.bateria(); } catch { return; }
+  if (b.pc) {
+    $('ajustes').replaceChildren(el('li', {}, el('span', { texto: 'Versão de PC: as contas ficam ligadas enquanto o app estiver aberto. Não feche a janela; minimizar pode.' })));
+    $('bloco-medicao').hidden = true;
+    $('versao').textContent = `PokeHubIdle ${VERSAO} · PC (${b.modelo})`;
+    return;
+  }
   const xiaomi = /xiaomi|redmi|poco/i.test(`${b.fabricante} ${b.modelo}`);
   const itens = [
     itemDeAjuste('Notificações liberadas (a fixa mostra as contas online; os avisos chegam por elas)', b.notificacoes, 'Liberar', () => android.pedirNotificacoes()),

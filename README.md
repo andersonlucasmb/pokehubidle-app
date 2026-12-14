@@ -15,9 +15,17 @@ Não oficial. Sem ligação com o Pokeidle.io nem com a The Pokémon Company.
 | `android/` | O projeto Android (Capacitor). |
 | `tests/` | Os testes do núcleo, vindos do hub. |
 | `ferramentas/` | Montar a pasta `www/` e conferir os dados do jogo no PC. |
+| `desktop/` | A versão de PC (Electron): faz o papel da parte nativa do Android. |
 
 O núcleo veio do PokeHubIdle 1.1.2 (`pokeidle-hub`). Arquivos que mudaram para rodar fora do Electron:
 `hub.js`, `sessao.js`, `hunt/jogo-online.js`, `hunt/consulta.js`; novos: `emissor.js`, `armazem.js`.
+
+## Versão de PC
+
+O mesmo app roda no PC (Electron), com as mesmas telas e o mesmo núcleo: `iniciar-pc.bat` (na
+primeira vez ele instala o necessário). Use um ou outro: cada conta aceita uma conexão só, então feche o
+hub antigo e não deixe o celular ligado nas mesmas contas ao mesmo tempo. No PC a sessão fica no cofre
+do Windows; as lives tocam em janelas escondidas, com o som da janela desligado.
 
 ## Comandos
 

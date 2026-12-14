@@ -1,0 +1,264 @@
+// Versão de PC do PokeHubIdle: o mesmo app do celular (telas em web/, núcleo em nucleo/) dentro do Electron.
+// Este processo faz no PC o papel da parte nativa do Android (o plugin PokeHub): conexões com o jogo,
+// cofre, armazém, login, tela do jogo, avisos, backup e lives. As telas não sabem a diferença.
+// Regras de sempre: login feito por você, sessão só no cofre do Windows (nunca em log), compras só com o
+// seu toque (quem confere é o Guardião, no núcleo), sem VPN.
+
+import { BrowserWindow, Notification, app, ipcMain, protocol, safeStorage, session } from 'electron';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { networkInterfaces, hostname, homedir } from 'node:os';
+import { dirname, extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+import { armazemEmPasta } from '../adaptadores/node/armazem.js';
+import { COMANDO_WINDOWS, adaptadoresDoLinux, adaptadoresDoWindows, avaliarVpn } from '../nucleo/vpn.js';
+import { scriptDeLeitura, urlChat, urlPlayer } from './lives-pc.js';
+
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
+const WWW = join(RAIZ, 'www');
+const DADOS = process.env.POKEHUB_DADOS || join(app.getPath('userData'), 'dados');
+const ORIGEM_JOGO = 'https://pokeidle.io';
+mkdirSync(DADOS, { recursive: true });
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+
+let janela = null;
+const enviarEvento = (nome, dados) => { if (janela && !janela.isDestroyed()) janela.webContents.send('pokehub:evento', { nome, dados }); };
+
+// ---------- conexões com o jogo (ws com Origin e User-Agent; o ping de 25 s sai daqui) ----------
+
+const conexoes = new Map();
+function abrirConexao({ id, url, origem, userAgent, pingTexto, pingMs }) {
+  if (!id || !/^wss:\/\/pokeidle\.io(\/|$)/.test(String(url))) throw new Error('endereço fora do jogo');
+  const ws = new WebSocket(url, { headers: { Origin: origem || ORIGEM_JOGO, ...(userAgent ? { 'User-Agent': userAgent } : {}) } });
+  const c = { ws, ping: null };
+  conexoes.set(id, c);
+  const emitir = (tipo, extra = {}) => enviarEvento('conexao', { id, tipo, ...extra });
+  ws.on('open', () => {
+    if (pingTexto && pingMs > 0) c.ping = setInterval(() => { if (ws.readyState === 1) ws.send(pingTexto); }, pingMs);
+    emitir('aberto');
+  });
+  ws.on('message', (d) => emitir('mensagem', { texto: String(d) }));
+  ws.on('error', (e) => emitir('erro', { erro: e?.message ?? 'erro de conexão' }));
+  ws.on('close', (codigo, razao) => {
+    clearInterval(c.ping);
+    conexoes.delete(id);
+    emitir('fechado', { codigo, razao: String(razao ?? '') });
+  });
+}
+
+// ---------- cofre (sessões cifradas pelo Windows; nunca em log) ----------
+
+const ARQUIVO_COFRE = join(DADOS, 'cofre.json');
+const cofreLido = () => { try { return JSON.parse(readFileSync(ARQUIVO_COFRE, 'utf8')); } catch { return {}; } };
+function cifrar(texto) {
+  if (safeStorage.isEncryptionAvailable()) return `s:${safeStorage.encryptString(texto).toString('base64')}`;
+  if (process.env.POKEHUB_COFRE_TESTE === '1') return `t:${Buffer.from(texto).toString('base64')}`; // só nos testes
+  throw new Error('o cofre do sistema não está disponível');
+}
+function decifrar(v) {
+  if (v.startsWith('s:')) return safeStorage.decryptString(Buffer.from(v.slice(2), 'base64'));
+  if (v.startsWith('t:') && process.env.POKEHUB_COFRE_TESTE === '1') return Buffer.from(v.slice(2), 'base64').toString('utf8');
+  throw new Error('entrada do cofre ilegível');
+}
+
+// ---------- telas de login e do jogo ----------
+
+const LER_SESSAO = `(() => { try { const s = JSON.parse(localStorage.getItem('sessao') || 'null'); if (!s || !s.token || !s.nick) return null;
+  return { nick: s.nick, token: s.token, dispositivo: localStorage.getItem('id-dispositivo') }; } catch { return null; } })()`;
+
+function entrar() {
+  return new Promise((resolve, reject) => {
+    const w = new BrowserWindow({ width: 480, height: 820, title: 'Entrar no PokeIdle', parent: janela, autoHideMenuBar: true, webPreferences: { partition: 'persist:pokeidle-entrada' } });
+    let pronto = false;
+    const vigia = setInterval(async () => {
+      if (w.isDestroyed()) return;
+      const s = await w.webContents.executeJavaScript(LER_SESSAO, true).catch(() => null);
+      if (s?.token && s?.nick && s?.dispositivo && !pronto) {
+        pronto = true;
+        await w.webContents.executeJavaScript("localStorage.removeItem('sessao')", true).catch(() => {});
+        clearInterval(vigia);
+        resolve(s);
+        w.close();
+      }
+    }, 1500);
+    w.on('closed', () => { clearInterval(vigia); if (!pronto) reject(new Error('Janela fechada antes do login.')); });
+    w.loadURL(`${ORIGEM_JOGO}/app`);
+  });
+}
+
+function verJogo({ nick, token, dispositivo, podeVincular }) {
+  return new Promise((resolve) => {
+    const w = new BrowserWindow({ width: 1100, height: 800, title: `PokeIdle · ${nick}`, autoHideMenuBar: true, webPreferences: { partition: 'persist:pokeidle-jogo' } });
+    // O bônus das lives vale só para a conta principal.
+    w.webContents.session.webRequest.onBeforeRequest({ urls: ['https://id.twitch.tv/oauth2/*', 'https://id.kick.com/oauth/*'] }, (_d, responder) => responder({ cancel: !podeVincular }));
+    let saindo = false;
+    w.on('close', async (ev) => {
+      if (saindo) return;
+      ev.preventDefault();
+      saindo = true;
+      const s = await w.webContents.executeJavaScript(LER_SESSAO, true).catch(() => null);
+      await w.webContents.executeJavaScript("localStorage.removeItem('sessao')", true).catch(() => {});
+      resolve(s?.token ? { token: s.token } : {});
+      w.destroy();
+    });
+    (async () => {
+      await w.loadURL(`${ORIGEM_JOGO}/terms`);
+      await w.webContents.executeJavaScript(`localStorage.setItem('sessao', ${JSON.stringify(JSON.stringify({ nick, token }))}); localStorage.setItem('id-dispositivo', ${JSON.stringify(dispositivo ?? '')}); true`, true);
+      await w.loadURL(`${ORIGEM_JOGO}/app`);
+    })().catch(() => {});
+  });
+}
+
+// ---------- lives (janelas escondidas, com o som da "aba" desligado, como no hub) ----------
+
+const lives = new Map();
+function fecharLive(lugar) {
+  const l = lives.get(lugar);
+  if (!l) return;
+  lives.delete(lugar);
+  for (const w of [l.player, l.chat]) if (w && !w.isDestroyed()) w.destroy();
+}
+function abrirLive({ lugar, plataforma, canal, qualidade }) {
+  if (!(lugar >= 0 && lugar <= 3) || !['twitch', 'kick'].includes(plataforma) || !/^[A-Za-z0-9_-]{1,40}$/.test(canal)) throw new Error('lugar, plataforma ou canal inválido');
+  fecharLive(lugar);
+  const tela = () => {
+    const w = new BrowserWindow({ show: false, width: 480, height: 270, webPreferences: { partition: 'persist:lives', backgroundThrottling: false } });
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (ev, url) => { if (!/^https:\/\/([a-z0-9-]+\.)*(twitch\.tv|kick\.com)\//.test(url)) ev.preventDefault(); });
+    return w;
+  };
+  const player = tela();
+  player.webContents.setAudioMuted(true);
+  player.loadURL(urlPlayer(plataforma, canal, qualidade, { mudo: false }));
+  const chat = tela();
+  chat.loadURL(urlChat(plataforma, canal));
+  lives.set(lugar, { player, chat, plataforma });
+}
+
+function entrarNaLive(plataforma) {
+  return new Promise((resolve) => {
+    const w = new BrowserWindow({ width: 520, height: 820, title: plataforma === 'twitch' ? 'Entrar na Twitch' : 'Entrar na Kick', parent: janela, autoHideMenuBar: true, webPreferences: { partition: 'persist:lives' } });
+    w.on('closed', () => resolve());
+    w.loadURL(plataforma === 'twitch' ? 'https://www.twitch.tv/login' : 'https://kick.com/');
+  });
+}
+
+// ---------- VPN ----------
+
+function lerVpn() {
+  return new Promise((resolve) => {
+    const fim = (adaptadores) => {
+      const r = avaliarVpn({ adaptadores });
+      resolve({ vpn: !!r.vpn, nomes: r.nomes ?? [], motivos: r.motivos ?? [] });
+    };
+    if (process.platform === 'win32') {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', COMANDO_WINDOWS], { timeout: 15_000, windowsHide: true }, (erro, saida) => fim(erro ? [] : adaptadoresDoWindows(saida)));
+    } else {
+      let rotas = '';
+      try { rotas = readFileSync('/proc/net/route', 'utf8'); } catch { /* sem /proc */ }
+      fim(adaptadoresDoLinux(networkInterfaces(), rotas));
+    }
+  });
+}
+
+// ---------- os métodos da ponte (os mesmos nomes do plugin do Android) ----------
+
+const armazem = armazemEmPasta(join(DADOS, 'armazem'));
+const ENDERECOS_POST = new Set([`${ORIGEM_JOGO}/auth/conta`, `${ORIGEM_JOGO}/idlehub/me`]);
+
+const metodos = {
+  abrir: (a) => { abrirConexao(a); return {}; },
+  enviar: ({ id, texto }) => { const c = conexoes.get(id); const ok = c?.ws.readyState === 1; if (ok) c.ws.send(String(texto)); return { ok }; },
+  fechar: ({ id, codigo, razao }) => { const c = conexoes.get(id); try { c?.ws.close(codigo >= 1000 && codigo < 5000 && ![1004, 1005, 1006, 1015].includes(codigo) ? codigo : 1000, razao ?? ''); } catch { c?.ws.terminate(); } setTimeout(() => { if (conexoes.get(id) === c) c?.ws.terminate(); }, 3000); return {}; },
+  userAgent: () => ({ valor: session.defaultSession.getUserAgent().replace(/\s*Electron\/\S+/, '').replace(/\s*pokehubidle-app\/\S+/i, '') }),
+  entrar: () => entrar(),
+  verJogo: (a) => verJogo(a),
+  cofreGuardar: ({ chave, valor }) => { const c = cofreLido(); c[chave] = cifrar(String(valor)); writeFileSync(ARQUIVO_COFRE, JSON.stringify(c)); return {}; },
+  cofreLer: ({ chave }) => { const v = cofreLido()[chave]; return { valor: v ? decifrar(v) : null }; },
+  cofreApagar: ({ chave }) => { const c = cofreLido(); delete c[chave]; writeFileSync(ARQUIVO_COFRE, JSON.stringify(c)); return {}; },
+  cofreChaves: () => ({ chaves: Object.keys(cofreLido()).sort() }),
+  armazemLer: async ({ chave }) => { const r = await armazem.ler(chave); return r ? { existe: true, texto: r.texto, em: r.em } : { existe: false }; },
+  armazemGravar: async ({ chave, texto }) => { await armazem.gravar(chave, texto); return {}; },
+  armazemApagar: async ({ chave }) => { await armazem.apagar(chave); return {}; },
+  armazemChaves: async ({ prefixo }) => ({ chaves: await armazem.chaves(prefixo ?? '') }),
+  buscar: async ({ url, metodo = 'GET', cabecalhos = {}, corpo }) => {
+    const leitura = metodo === 'GET' && /^https:\/\/(pokeidle\.io|pokeidleguide\.io)\//.test(url);
+    const consulta = metodo === 'POST' && ENDERECOS_POST.has(url);
+    if (!leitura && !consulta) throw new Error('endereço fora do jogo');
+    const headers = Object.fromEntries(Object.entries(cabecalhos ?? {}).filter(([k]) => !/^content-type$/i.test(k)));
+    const r = await fetch(url, consulta ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: String(corpo ?? '{}') } : { headers });
+    return { ok: r.ok, status: r.status, texto: await r.text() };
+  },
+  servico: ({ ativo }) => ({ rodando: !!ativo }),
+  bateria: () => ({ semOtimizacao: true, fabricante: 'PC', modelo: hostname(), android: '', notificacoes: Notification.isSupported(), pc: true }),
+  pedirSemOtimizacao: () => ({}),
+  abrirInicioAutomatico: () => ({}),
+  abrirAjustesDoApp: () => ({}),
+  pedirNotificacoes: () => ({ ok: Notification.isSupported() }),
+  notificar: ({ titulo, texto }) => { if (Notification.isSupported()) new Notification({ title: titulo ?? 'PokeHubIdle', body: texto ?? '' }).show(); return {}; },
+  vpn: () => lerVpn(),
+  medicao: () => ({ em: Date.now(), bateria: null, carregando: true, bytes: 0, rede: 'wifi' }),
+  salvarArquivo: ({ nome, texto }) => {
+    const pasta = join(homedir(), 'Downloads', 'PokeHubIdle');
+    mkdirSync(pasta, { recursive: true });
+    const arquivo = join(pasta, String(nome).replace(/[^\w.-]/g, '_'));
+    writeFileSync(arquivo, String(texto));
+    return { onde: arquivo };
+  },
+  livesAbrir: (a) => { abrirLive(a); return {}; },
+  livesFechar: ({ lugar }) => { if (lugar == null || lugar < 0) for (const k of [...lives.keys()]) fecharLive(k); else fecharLive(lugar); return {}; },
+  livesLer: async ({ lugar, plataforma, pegarBau }) => {
+    const l = lives.get(lugar);
+    if (!l || l.chat.isDestroyed()) throw new Error('lugar sem live');
+    const r = await l.chat.webContents.executeJavaScript(scriptDeLeitura(plataforma, !!pegarBau), true);
+    return { json: JSON.stringify(r ?? null) };
+  },
+  livesEntrar: ({ plataforma }) => entrarNaLive(plataforma === 'twitch' ? 'twitch' : 'kick').then(() => ({})),
+};
+export const NOMES_DA_PONTE = Object.keys(metodos);
+
+ipcMain.handle('pokehub', async (ev, nome, args) => {
+  if (ev.sender !== janela?.webContents) throw new Error('pedido de fora da tela do app');
+  const f = metodos[nome];
+  if (!f) throw new Error(`método desconhecido: ${nome}`);
+  return f(args ?? {});
+});
+
+// ---------- janela ----------
+
+const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+app.whenReady().then(() => {
+  if (!existsSync(join(WWW, 'index.html'))) {
+    console.error('Falta a pasta www/: rode "npm run web" antes.');
+    app.quit();
+    return;
+  }
+  protocol.handle('app', async (req) => {
+    const u = new URL(req.url);
+    const caminho = normalize(join(WWW, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)));
+    if (!caminho.startsWith(WWW + sep)) return new Response('fora', { status: 403 });
+    try {
+      return new Response(await readFile(caminho), { headers: { 'content-type': TIPOS[extname(caminho)] ?? 'application/octet-stream' } });
+    } catch { return new Response('não achei', { status: 404 }); }
+  });
+  janela = new BrowserWindow({
+    width: 460, height: 900, minWidth: 360, title: 'PokeHubIdle', autoHideMenuBar: true, backgroundColor: '#111716',
+    webPreferences: { preload: join(RAIZ, 'desktop', 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
+  });
+  janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  janela.webContents.on('will-navigate', (ev) => ev.preventDefault());
+  janela.on('closed', () => {
+    janela = null;
+    for (const c of conexoes.values()) { try { c.ws.terminate(); } catch { /* fechada */ } }
+    for (const k of [...lives.keys()]) fecharLive(k);
+    app.quit();
+  });
+  janela.loadURL('app://pokehubidle/index.html');
+  if (process.env.POKEHUB_TESTE_PC) import(process.env.POKEHUB_TESTE_PC).then((m) => m.default({ app, janela, metodos })).catch((e) => { console.error(e); app.exit(1); });
+});
+
+app.on('window-all-closed', () => app.quit());
