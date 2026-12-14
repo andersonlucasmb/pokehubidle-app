@@ -27,6 +27,7 @@ import { condicoesDoVoto, lerVoto, precisaConsultarVoto, situacaoDoVoto } from '
 import { condicoesDoInicial, situacaoDoInicial } from '../inicial.js';
 import { avisoDeMensagem } from '../avisos-eventos.js';
 import { MercadoDoApp } from './mercado.js';
+import { LivesDoApp } from './lives.js';
 
 export { TIPOS_GALERIA };
 
@@ -54,10 +55,11 @@ export class Controle extends Emissor {
    * armazem: { ler, gravar, apagar, chaves } da plataforma · buscar: fetch da plataforma (dados do jogo)
    * config: montarConfig(...) · relogio: { agora, setInterval, clearInterval } (os testes trocam)
    */
-  constructor({ armazem, buscar, config, relogio = {} }) {
+  constructor({ armazem, buscar, config, relogio = {}, plataformaLives = null, principal = null }) {
     super();
     this.armazem = armazem;
     this.buscar = buscar;
+    this.principal = principal ?? (() => [...this.hub.sessoes.keys()][0] ?? null);
     this.agora = relogio.agora ?? (() => Date.now());
     this.setInterval = relogio.setInterval ?? ((f, ms) => setInterval(f, ms));
     this.clearInterval = relogio.clearInterval ?? ((t) => clearInterval(t));
@@ -85,6 +87,7 @@ export class Controle extends Emissor {
     this.timers = [];
     this.ligarEventos();
     this.mercado = new MercadoDoApp(this);
+    this.lives = new LivesDoApp(this, { plataforma: plataformaLives });
   }
 
   log(texto) { this.emit('log', texto); }
@@ -147,6 +150,7 @@ export class Controle extends Emissor {
     this.vigia = new Vigia({ avisados: await lerJson(this.armazem, CHAVES.avisados, {}) });
     this.galeria = new Galeria(await lerJson(this.armazem, CHAVES.galeria, []), { agora: this.agora });
     await this.mercado.carregar();
+    await this.lives.carregar();
   }
 
   async salvarReab() {
@@ -183,6 +187,7 @@ export class Controle extends Emissor {
       this.setInterval(() => this.rodada('Leituras do jogo', () => this.rodadaLeiturasDoJogo()), 60_000),
       this.setInterval(() => this.rodada('Galeria', () => this.salvarGaleria()), 60_000),
       this.setInterval(() => this.rodada('Mercado', () => this.mercado.rodada()), 60_000),
+      this.setInterval(() => this.rodada('Lives', () => this.lives.rodada()), 60_000),
     );
   }
 
@@ -196,6 +201,7 @@ export class Controle extends Emissor {
   encerrar() {
     this.salvarGaleria();
     this.mercado.salvarPendentes();
+    this.lives.encerrar();
     for (const t of this.timers) this.clearInterval(t);
     this.timers = [];
     this.hub.encerrar();

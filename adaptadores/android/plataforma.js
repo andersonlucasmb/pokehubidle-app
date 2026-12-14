@@ -134,6 +134,18 @@ export async function buscar(url, opcoes = {}) {
   return { ok: !!r.ok, status: Number(r.status) || 0, text: async () => texto, json: async () => JSON.parse(texto) };
 }
 
+// ---------- lives (players atrás da tela do app) ----------
+
+export const livesNativas = {
+  abrir: (lugar, plataforma, canal, qualidade) => ponte().livesAbrir({ lugar, plataforma, canal, qualidade: qualidade ?? '' }),
+  fechar: (lugar) => ponte().livesFechar({ lugar }),
+  async ler(lugar, plataforma, pegarBau) {
+    const r = await ponte().livesLer({ lugar, plataforma, pegarBau: !!pegarBau });
+    try { return JSON.parse(r.json); } catch { return null; }
+  },
+  entrar: (plataforma) => ponte().livesEntrar({ plataforma }),
+};
+
 // ---------- o resto da ponte ----------
 
 export const android = {

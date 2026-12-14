@@ -6,7 +6,7 @@ import { VERSAO } from './versao.js';
 import { montarConfig } from './nucleo/config-padrao.js';
 import { Controle, ROTULOS_AVISO, TIPOS_DO_APP, TIPOS_GALERIA } from './nucleo/app/controle.js';
 import { Medidor } from './nucleo/app/medidor.js';
-import { android, aoMudarRede, armazem, buscar, cofre, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
+import { android, aoMudarRede, armazem, buscar, cofre, livesNativas, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
 
 const $ = (id) => document.getElementById(id);
 const LIMITE = 4;
@@ -298,7 +298,33 @@ function desenharJogo() {
     if (q.relogios.length) linhas.push(el('p', { class: 'relogios' }, ...q.relogios.slice(0, 6).map((r) => el('span', { class: r.pronto || r.livre ? 'pronto' : null, texto: textoDoRelogio(r) }))));
     return el('li', {}, el('div', { class: 'conta-topo' }, el('span', { class: 'conta-nick', texto: q.nick }), el('span', { class: `conta-status ${q.online ? 'online' : 'atencao'}`, texto: q.online ? 'online' : 'fora' })), ...linhas);
   }));
+  desenharLives();
   desenharGaleria();
+}
+
+function desenharLives() {
+  const r = ctl.lives.resumo();
+  $('lives-ligado').checked = r.ligado;
+  $('lives-bau').checked = r.pegarBau;
+  const nomes = { twitch: 'Twitch', kick: 'Kick' };
+  $('lives-lugares').replaceChildren(...r.lugares.map((l) => {
+    const n = l.indice % 2 + 1;
+    const opcoes = [['auto', 'Automático'], ['off', 'Desligado'], ...r.aoVivo[l.plataforma].map((o) => [o.canal, o.nome ? `${o.nome} (${o.canal})` : o.canal])];
+    if (!opcoes.some(([v]) => v === l.canal)) opcoes.push([l.canal, `${l.canal} (fora do ar)`]);
+    const sel = el('select', { onchange: async (ev) => { await ctl.lives.mudar({ lugar: l.indice, canal: ev.target.value }); desenharLives(); } }, ...opcoes.map(([v, t]) => el('option', { value: v, texto: t })));
+    sel.value = l.canal;
+    const qual = el('select', { onchange: async (ev) => { await ctl.lives.mudar({ lugar: l.indice, qualidade: ev.target.value }); desenharLives(); } }, ...['160p', '360p', '480p'].map((q) => el('option', { value: q, texto: q })));
+    qual.value = l.qualidade;
+    const situacao = !r.ligado ? 'desligado' : l.canal === 'off' ? 'lugar desligado'
+      : l.espera ? `${l.espera.canal} abre em instantes`
+        : l.problema ? l.problema
+          : [l.saldo != null ? `saldo ${inteiro(l.saldo)}` : null, l.ganho ? `+${inteiro(l.ganho)} nesta abertura` : null, l.baus ? `${l.baus} baú${l.baus === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || 'sem live oficial livre agora';
+    return el('li', {},
+      el('div', { class: 'regra-topo' }, el('strong', { texto: `${nomes[l.plataforma]} ${n}` }), el('span', { class: 'discreto', texto: l.tocando ? `tocando ${l.tocando}` : '' })),
+      el('div', { class: 'regra-campos' }, el('label', {}, 'Live', sel), el('label', {}, 'Qualidade', qual)),
+      el('p', { class: 'discreto', texto: situacao }),
+    );
+  }));
 }
 
 function desenharGaleria() {
@@ -759,6 +785,14 @@ function ligarTela() {
   $('passe-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ passe: ev.target.checked }); anotar(`Resgate do Passe ${ev.target.checked ? 'ligado' : 'desligado'}`); });
   $('chocadeira-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ chocadeira: ev.target.checked }); anotar(`Chocadeira automática ${ev.target.checked ? 'ligada' : 'desligada'}`); });
   $('galeria-conta').addEventListener('change', desenharGaleria);
+  $('lives-ligado').addEventListener('change', async (ev) => {
+    if (ev.target.checked && !confirm('Ligar as lives? Cada live tocando gasta dados e bateria (no 4G, prefira 1 lugar e 160p).')) { ev.target.checked = false; return; }
+    await ctl.lives.mudar({ ligado: ev.target.checked });
+    desenharLives();
+  });
+  $('lives-bau').addEventListener('change', async (ev) => { await ctl.lives.mudar({ pegarBau: ev.target.checked }); });
+  $('lives-entrar-twitch').addEventListener('click', async () => { await ctl.lives.entrar('twitch'); anotar('Twitch: tela de entrar fechada'); });
+  $('lives-entrar-kick').addEventListener('click', async () => { await ctl.lives.entrar('kick'); anotar('Kick: tela de entrar fechada'); });
   $('mercado-ativo').addEventListener('change', salvarMonitor);
   $('mercado-cada').addEventListener('change', salvarMonitor);
   $('mercado-atualizar').addEventListener('click', () => { const r = ctl.mercado.atualizar(); avisar(r.ok ? 'Lendo os preços…' : `Não leu: ${r.motivo}.`, 4000); });
@@ -790,7 +824,7 @@ async function iniciar() {
   }
   registrarConexao();
   const config = montarConfig({ userAgent: await android.userAgent(), tempos: { ping: 0 } });
-  ctl = new Controle({ armazem, buscar, config });
+  ctl = new Controle({ armazem, buscar, config, plataformaLives: livesNativas, principal: () => principal() });
   ctl.on('log', anotar);
   ctl.on('status', (e) => {
     desenharContas();

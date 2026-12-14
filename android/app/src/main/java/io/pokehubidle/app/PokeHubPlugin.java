@@ -520,4 +520,68 @@ public class PokeHubPlugin extends Plugin {
         o.put("em", System.currentTimeMillis());
         call.resolve(o);
     }
+
+    // ---- lives (players de verdade atrás da tela do app; resgatar pontos é sempre você) ----
+
+    @PluginMethod
+    public void livesAbrir(PluginCall call) {
+        Integer lugar = call.getInt("lugar", -1);
+        String plataforma = call.getString("plataforma", "");
+        String canal = call.getString("canal", "");
+        String qualidade = call.getString("qualidade", "");
+        if (lugar == null || lugar < 0 || lugar > 3 || !("twitch".equals(plataforma) || "kick".equals(plataforma)) || !canal.matches("^[A-Za-z0-9_-]{1,40}$")) {
+            call.reject("lugar, plataforma ou canal inválido");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                LivesNativas.get().abrir(getActivity(), lugar, plataforma, canal, qualidade);
+                call.resolve();
+            } catch (RuntimeException erro) {
+                call.reject("não abriu a live (" + erro.getClass().getSimpleName() + ")");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void livesFechar(PluginCall call) {
+        Integer lugar = call.getInt("lugar", -1);
+        getActivity().runOnUiThread(() -> {
+            if (lugar == null || lugar < 0) LivesNativas.get().fecharTodas();
+            else LivesNativas.get().fechar(lugar);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void livesLer(PluginCall call) {
+        Integer lugar = call.getInt("lugar", -1);
+        String plataforma = call.getString("plataforma", "twitch");
+        boolean pegarBau = Boolean.TRUE.equals(call.getBoolean("pegarBau", true));
+        getActivity().runOnUiThread(() -> {
+            android.webkit.WebView chat = lugar == null ? null : LivesNativas.get().chat(lugar);
+            if (chat == null) {
+                call.reject("lugar sem live");
+                return;
+            }
+            chat.evaluateJavascript(LivesNativas.scriptDeLeitura(plataforma, pegarBau), valor -> {
+                JSObject r = new JSObject();
+                r.put("json", valor == null ? "null" : valor);
+                call.resolve(r);
+            });
+        });
+    }
+
+    @PluginMethod
+    public void livesEntrar(PluginCall call) {
+        Intent i = new Intent(getContext(), LiveLoginActivity.class);
+        i.putExtra("plataforma", "twitch".equals(call.getString("plataforma")) ? "twitch" : "kick");
+        startActivityForResult(call, i, "aoEntrarNaLive");
+    }
+
+    @ActivityCallback
+    private void aoEntrarNaLive(PluginCall call, ActivityResult resultado) {
+        if (call == null) return;
+        call.resolve();
+    }
 }
