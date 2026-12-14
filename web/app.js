@@ -1,49 +1,100 @@
-/* global document, confirm */
-// Etapa 2: login, cofre e as contas conectadas pelo lado nativo, com a tela apagada.
-// As telas completas (cartões, hunt, Onde caçar, avisos) chegam na etapa 3.
+/* global document, confirm, FileReader */
+// Etapa 3: as telas do app. Contas (cartões, trocar hunt, ver o jogo), Onde caçar, Ajustes
+// (reabastecer, avisos, tela apagada, backup) e Registro. O trabalho fica em nucleo/app/controle.js.
 
 import { VERSAO } from './versao.js';
-import { Hub } from './nucleo/hub.js';
 import { montarConfig } from './nucleo/config-padrao.js';
-import { android, cofre, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
+import { Controle, ROTULOS_AVISO, TIPOS_DO_APP } from './nucleo/app/controle.js';
+import { android, armazem, buscar, cofre, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
 
 const $ = (id) => document.getElementById(id);
 const LIMITE = 4;
 const LIGADAS = new Set(['online', 'conectando', 'reconectando']);
 const FALHAS = new Set(['bloqueada', 'rede-banida', 'rede-cheia', 'sessao-invalida', 'banida', 'excluida', 'sem-nick']);
+const SEM_RETOMAR = ['banida', 'excluida', 'rede-banida', 'bloqueada'];
 
-let hub = null;
+let ctl = null;
 const dados = new Map(); // nick -> { nick, token, dispositivo, desde } (só em memória e no cofre)
 const registro = [];
 let textoDoServico = null;
+let abaAtual = 'contas';
+let ordemCacar = 'xp';
+let noJogo = null; // nick com a tela do jogo aberta
 
-// ---------- registro na tela (nunca leva a sessão) ----------
+// ---------- formatação ----------
 
-const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-function anotar(texto) {
-  registro.unshift(`${hora()} ${texto}`);
-  if (registro.length > 120) registro.length = 120;
-  const ol = $('registro');
-  ol.replaceChildren(...registro.slice(0, 60).map((t) => {
-    const li = document.createElement('li');
-    li.textContent = t;
-    return li;
-  }));
+const inteiro = (v) => (v == null || !Number.isFinite(Number(v)) ? '—' : Math.round(Number(v)).toLocaleString('pt-BR'));
+function curto(v) {
+  const x = Number(v);
+  if (!Number.isFinite(x)) return '—';
+  const a = Math.abs(x);
+  if (a >= 1e9) return `${(x / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bi`;
+  if (a >= 1e6) return `${(x / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi`;
+  if (a >= 1e4) return `${(x / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} mil`;
+  return inteiro(x);
 }
-
-function avisar(texto) {
-  const p = $('aviso');
-  p.textContent = texto;
-  p.hidden = !texto;
-}
-
-// ---------- contas ----------
-
+const lerNumero = (t) => Number(String(t ?? '').replace(/\D/g, '')) || 0;
 function duracao(ms) {
   const min = Math.floor((Number(ms) || 0) / 60_000);
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
 }
+function horasRestantes(h) {
+  if (h == null) return '';
+  if (h < 1) return ` (~${Math.max(1, Math.round(h * 60))} min)`;
+  return h > 99 ? ' (99+ h)' : ` (~${Math.round(h)} h)`;
+}
+const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+function el(tag, props = {}, ...filhos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'texto') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...filhos.flat().filter((f) => f != null && f !== false));
+  return e;
+}
+const botao = (texto, aoTocar, props = {}) => el('button', { type: 'button', onclick: aoTocar, ...props, texto });
+
+// ---------- registro e avisos na tela ----------
+
+function anotar(texto) {
+  registro.unshift(`${hora()} ${texto}`);
+  if (registro.length > 200) registro.length = 200;
+  if (abaAtual === 'registro') desenharRegistro();
+}
+function desenharRegistro() {
+  $('registro').replaceChildren(...registro.slice(0, 120).map((t) => el('li', { texto: t })));
+}
+let avisoTimer = null;
+function avisar(texto, ms = 0) {
+  const p = $('aviso');
+  p.textContent = texto ?? '';
+  p.hidden = !texto;
+  clearTimeout(avisoTimer);
+  if (texto && ms) avisoTimer = setTimeout(() => { p.hidden = true; }, ms);
+}
+
+// ---------- abas ----------
+
+function mostrarAba(nome) {
+  abaAtual = nome;
+  for (const b of document.querySelectorAll('.abas button')) {
+    if (b.dataset.aba === nome) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
+  for (const s of document.querySelectorAll('.aba')) s.hidden = s.id !== `aba-${nome}`;
+  if (!ctl) return;
+  if (nome === 'contas') desenharContas();
+  if (nome === 'cacar') prepararCacar();
+  if (nome === 'ajustes') { desenharReab(); desenharAvisos(); desenharAjustes(); }
+  if (nome === 'registro') desenharRegistro();
+}
+
+// ---------- contas ----------
 
 function classeDoStatus(status) {
   if (status === 'online') return 'online';
@@ -51,84 +102,95 @@ function classeDoStatus(status) {
   return 'atencao';
 }
 
-function botao(texto, aoTocar, { desligado = false } = {}) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.textContent = texto;
-  b.disabled = desligado;
-  b.addEventListener('click', aoTocar);
-  return b;
+function cartaoDaConta(c) {
+  const ligada = LIGADAS.has(c.status);
+  const linhaNivel = [
+    c.nivel != null ? el('span', {}, 'Treinador ', el('strong', { texto: inteiro(c.nivel) })) : null,
+    c.ativo ? el('span', {}, ` · ${c.ativo.nome ?? 'Pokémon'}${c.ativo.shiny ? ' ✦' : ''} `, el('strong', { texto: c.ativo.nivel != null ? `nv ${inteiro(c.ativo.nivel)}` : '' })) : null,
+  ];
+  const ondeEsta = c.noCentro ? 'No Centro Pokémon' : c.hunt ? `Hunt: ${c.hunt.nome}` : null;
+  const r = c.ritmo;
+  const numeros = el('dl', { class: 'numeros' },
+    el('div', {}, el('dt', { texto: 'XP/h' }), el('dd', { texto: r ? curto(r.xpTreinadorH) : '—' })),
+    el('div', {}, el('dt', { texto: 'Ouro/h' }), el('dd', { texto: r ? curto(r.ouroH) : '—' })),
+    el('div', {}, el('dt', { texto: 'Ouro' }), el('dd', { texto: curto(c.ouro) })),
+  );
+  const e = c.estoque;
+  const pouco = (x) => (x?.horasRestantes != null && x.horasRestantes < 0.5 ? 'pouco' : null);
+  const estoque = e?.temEstoque ? el('p', { class: 'estoque' },
+    el('span', { class: pouco(e.pocoes) }, `${e.pocaoNome ?? 'Poções'}: ${inteiro(e.pocoes?.qtd)}${horasRestantes(e.pocoes?.horasRestantes)}`),
+    el('span', { class: pouco(e.bolas) }, `${e.bolaNome ?? 'Bolas'}: ${inteiro(e.bolas?.qtd)}${horasRestantes(e.bolas?.horasRestantes)}`),
+    el('span', {}, `Revives: ${inteiro(e.revives?.qtd)}`),
+    c.reabLigado ? el('span', {}, '· reabastecer ligado') : null,
+  ) : null;
+  const detalhes = [`online ${duracao(c.msOnline)}`, `${c.quedas} queda${c.quedas === 1 ? '' : 's'}`];
+  if (c.semAbatesMin >= 10) detalhes.push(`sem abates há ${c.semAbatesMin} min`);
+  if (c.motivo && c.status !== 'online') detalhes.push(c.motivo);
+  const pct = Number.isFinite(c.nivelPct) ? Math.round(c.nivelPct * 100) : null;
+  return el('li', { 'data-nick': c.nick },
+    el('div', { class: 'conta-topo' }, el('span', { class: 'conta-nick', texto: c.nick }), el('span', { class: `conta-status ${classeDoStatus(c.status)}`, texto: noJogo === c.nick ? 'tela do jogo aberta' : c.rotulo })),
+    c.nivel != null ? el('p', { class: 'conta-linha' }, ...linhaNivel) : null,
+    pct != null ? el('div', { class: 'barra', title: `${pct}% do nível` }, el('span', { 'data-pct': pct })) : null,
+    ondeEsta ? el('p', { class: 'conta-linha', texto: ondeEsta }) : null,
+    c.status === 'online' || r ? numeros : null,
+    estoque,
+    el('p', { class: 'conta-linha', texto: detalhes.join(' · ') }),
+    el('div', { class: 'botoes' },
+      ligada ? botao('Pausar', () => pausar(c.nick)) : botao('Conectar', () => retomar(c.nick), { disabled: SEM_RETOMAR.includes(c.status) || noJogo === c.nick }),
+      botao('Trocar hunt', () => abrirTrocaDeHunt(c.nick), { disabled: c.status !== 'online' }),
+      botao('Ver o jogo', () => verJogo(c.nick), { disabled: !!noJogo || SEM_RETOMAR.includes(c.status) }),
+      botao('Remover', () => remover(c.nick), { class: 'discreto-btn' }),
+    ),
+  );
 }
 
 function desenharContas() {
-  if (!hub) return;
-  const contas = hub.estadoParaPainel().contas;
-  $('contagem').textContent = `${contas.length} de ${LIMITE}`;
-  $('sem-contas').hidden = contas.length > 0;
-  $('adicionar').disabled = contas.length >= LIMITE;
-  $('contas').replaceChildren(...contas.map((c) => {
-    const li = document.createElement('li');
-    const topo = document.createElement('div');
-    topo.className = 'conta-topo';
-    const nick = document.createElement('span');
-    nick.className = 'conta-nick';
-    nick.textContent = c.nick;
-    const status = document.createElement('span');
-    status.className = `conta-status ${classeDoStatus(c.status)}`;
-    status.textContent = c.rotulo;
-    topo.append(nick, status);
-    const detalhe = document.createElement('p');
-    detalhe.className = 'conta-detalhe';
-    const partes = [`online ${duracao(c.msOnline)}`, `${c.quedas} queda${c.quedas === 1 ? '' : 's'}`];
-    if (c.nivel != null) partes.unshift(`nível ${c.nivel}`);
-    if (c.motivo && c.status !== 'online') partes.push(c.motivo);
-    detalhe.textContent = partes.join(' · ');
-    const botoes = document.createElement('div');
-    botoes.className = 'botoes';
-    const ligada = LIGADAS.has(c.status);
-    botoes.append(
-      ligada ? botao('Pausar', () => pausar(c.nick)) : botao('Conectar', () => retomar(c.nick), { desligado: ['banida', 'excluida', 'rede-banida', 'bloqueada'].includes(c.status) }),
-      botao('Remover', () => remover(c.nick)),
-    );
-    li.append(topo, detalhe, botoes);
-    return li;
-  }));
+  if (!ctl) return;
+  const cartoes = ctl.cartoes();
+  $('contagem').textContent = `${cartoes.length} de ${LIMITE}`;
+  $('sem-contas').hidden = cartoes.length > 0;
+  $('adicionar').disabled = cartoes.length >= LIMITE;
+  const online = cartoes.filter((c) => c.status === 'online').length;
+  const ouroH = cartoes.reduce((s, c) => s + (c.ritmo?.ouroH ?? 0), 0);
+  $('resumo-topo').textContent = cartoes.length ? `${online} de ${cartoes.length} online${ouroH ? ` · ${curto(ouroH)} de ouro/h somando` : ''}` : 'Nenhuma conta';
+  if (abaAtual !== 'contas') return;
+  $('contas').replaceChildren(...cartoes.map(cartaoDaConta));
+  // A CSP não deixa style= no HTML: a largura da barra vai pelo CSSOM.
+  for (const s of document.querySelectorAll('.barra span[data-pct]')) s.style.width = `${s.dataset.pct}%`;
 }
 
-// O serviço em primeiro plano fica ligado enquanto houver conta ligada; a notificação mostra quantas estão online.
 async function atualizarServico() {
-  if (!hub) return;
-  const contas = hub.estadoParaPainel().contas;
+  if (!ctl) return;
+  const contas = ctl.cartoes();
   const ligadas = contas.filter((c) => LIGADAS.has(c.status));
   const online = contas.filter((c) => c.status === 'online').length;
-  const texto = ligadas.length ? `${online} de ${contas.length} conta${contas.length === 1 ? '' : 's'} online` : null;
+  const texto = ligadas.length || noJogo ? `${online} de ${contas.length} conta${contas.length === 1 ? '' : 's'} online` : null;
   if (texto === textoDoServico) return;
   textoDoServico = texto;
-  try {
-    await android.servico(!!texto, texto ?? '');
-  } catch (erro) {
-    anotar(`Serviço em primeiro plano: ${erro.message}`);
-  }
+  try { await android.servico(!!texto, texto ?? ''); } catch (erro) { anotar(`Serviço em primeiro plano: ${erro.message}`); }
+}
+
+async function ligarServico() {
+  textoDoServico = null;
+  await android.servico(true, 'Conectando…').catch(() => {});
 }
 
 async function pausar(nick) {
-  hub.acaoConta(nick, 'pausar');
+  ctl.pausar(nick);
   anotar(`${nick}: pausada por você`);
   desenharContas();
   await atualizarServico();
 }
 
 async function retomar(nick) {
-  // Liga o serviço antes de conectar: com o app na frente o Android deixa.
-  textoDoServico = null;
-  await android.servico(true, 'Conectando…').catch(() => {});
-  if (!hub.acaoConta(nick, 'retomar')) anotar(`${nick}: não dá para reconectar nesta situação`);
+  await ligarServico();
+  if (!ctl.retomar(nick)) anotar(`${nick}: não dá para reconectar nesta situação`);
   desenharContas();
 }
 
 async function remover(nick) {
   if (!confirm(`Tirar ${nick} do app? A conta no jogo não muda; para voltar, é só entrar de novo.`)) return;
-  hub.remover(nick);
+  ctl.remover(nick);
   dados.delete(nick);
   await cofre.apagarConta(nick).catch((erro) => anotar(`Cofre: ${erro.message}`));
   anotar(`${nick}: removida do app`);
@@ -139,51 +201,199 @@ async function remover(nick) {
 async function adicionar() {
   avisar('');
   let s;
-  try {
-    s = await android.entrar();
-  } catch (erro) {
-    anotar(`Entrar: ${erro.message}`);
-    return;
-  }
-  const outras = [...hub.sessoes.keys()].filter((n) => n !== s.nick);
-  const conferencia = hub.guardiao.conferirContas(outras.map((nick) => ({ nick })).concat([{ nick: s.nick }]));
+  try { s = await android.entrar(); } catch (erro) { anotar(`Entrar: ${erro.message}`); return; }
+  const conferencia = ctl.conferirNovaConta(s.nick);
   if (!conferencia.ok) {
-    avisar(/repetida/.test(conferencia.motivo) ? 'Essa conta já está no app (com outra grafia do nome).' : `Os Termos do PokeIdle permitem até 4 contas por pessoa; o app já tem ${outras.length}.`);
+    const outras = [...ctl.hub.sessoes.keys()].filter((n) => n !== s.nick).length;
+    avisar(/repetida/.test(conferencia.motivo) ? 'Essa conta já está no app (com outra grafia do nome).' : `Os Termos do PokeIdle permitem até 4 contas por pessoa; o app já tem ${outras}.`);
     anotar(`Entrar: ${s.nick} recusada (${conferencia.motivo})`);
     return;
   }
   const conta = { nick: s.nick, token: s.token, dispositivo: s.dispositivo, desde: dados.get(s.nick)?.desde ?? Date.now() };
-  try {
-    await cofre.guardarConta(conta);
-  } catch (erro) {
-    avisar(`Não deu para guardar a conta no cofre do aparelho: ${erro.message}`);
-    return;
-  }
+  try { await cofre.guardarConta(conta); } catch (erro) { avisar(`Não deu para guardar a conta no cofre do aparelho: ${erro.message}`); return; }
   dados.set(conta.nick, conta);
-  textoDoServico = null;
-  await android.servico(true, 'Conectando…').catch(() => {});
-  hub.adicionar(conta);
-  anotar(`${conta.nick}: entrou no app (${hub.sessoes.size} de ${LIMITE})`);
+  await ligarServico();
+  ctl.adicionar(conta);
+  anotar(`${conta.nick}: entrou no app (${ctl.hub.sessoes.size} de ${LIMITE})`);
   desenharContas();
 }
 
-// ---------- tela apagada ----------
+// A conta principal (a primeira que entrou) é a única que pode vincular Twitch/Kick no jogo.
+const principal = () => [...dados.values()].sort((a, b) => (a.desde ?? 0) - (b.desde ?? 0))[0]?.nick ?? null;
+
+async function verJogo(nick) {
+  const c = dados.get(nick);
+  const s = ctl.hub.sessoes.get(nick);
+  if (!c || !s || noJogo) return;
+  noJogo = nick;
+  // O jogo aceita uma conexão por conta: a leve pausa enquanto a tela do jogo está aberta.
+  s.pausar('tela do jogo aberta no app');
+  anotar(`${nick}: tela do jogo aberta (conexão leve pausada)`);
+  desenharContas();
+  let r = {};
+  try {
+    r = await android.verJogo({ nick, token: s.token || c.token, dispositivo: c.dispositivo, podeVincular: nick === principal() });
+  } catch (erro) {
+    anotar(`${nick}: a tela do jogo não abriu (${erro.message})`);
+  }
+  if (r?.token && r.token !== s.token) {
+    s.token = r.token;
+    const nova = { ...c, token: r.token };
+    dados.set(nick, nova);
+    await cofre.guardarConta(nova).catch((erro) => anotar(`Cofre: ${erro.message}`));
+    anotar(`${nick}: sessão renovada na tela do jogo e guardada no cofre`);
+  }
+  noJogo = null;
+  await ligarServico();
+  // Um respiro para o jogo soltar a conexão da tela antes da leve voltar.
+  setTimeout(() => { ctl.retomar(nick); desenharContas(); }, 1500);
+  anotar(`${nick}: tela do jogo fechada; a conexão leve volta em instantes`);
+  desenharContas();
+}
+
+// ---------- trocar hunt ----------
+
+function abrirTrocaDeHunt(nick) {
+  const hunts = ctl.huntsDaConta(nick).filter((h) => h.liberada).reverse();
+  const d = $('dialogo-hunt');
+  $('dialogo-hunt-titulo').textContent = `Trocar hunt · ${nick}`;
+  $('dialogo-hunt-lista').replaceChildren(...(hunts.length
+    ? hunts.map((h) => el('li', {}, el('button', { type: 'button', 'aria-current': h.atual ? 'true' : null, onclick: () => { d.close(); irPara(nick, h.slug, h.nome); } },
+      el('span', { texto: h.nome }), el('span', { class: 'discreto', texto: h.atual ? 'aqui' : `nv ${inteiro(h.nivel)}` }))))
+    : [el('li', { class: 'discreto', texto: 'A lista de hunts chega quando a conta conecta.' })]));
+  d.showModal();
+}
+
+async function irPara(nick, slug, nome) {
+  avisar(`${nick}: indo para ${nome}…`);
+  const r = await ctl.trocarHunt(nick, slug);
+  avisar(r.ok ? `${nick}: agora em ${nome}` : `${nick}: não trocou — ${r.motivo}`, 6000);
+  desenharContas();
+  if (abaAtual === 'cacar' && r.ok) calcularCacar();
+}
+
+// ---------- onde caçar ----------
+
+function prepararCacar() {
+  const sel = $('cacar-conta');
+  const nicks = [...ctl.hub.sessoes.keys()];
+  const antes = sel.value;
+  sel.replaceChildren(...nicks.map((n) => el('option', { value: n, texto: n })));
+  if (nicks.includes(antes)) sel.value = antes;
+}
+
+async function calcularCacar() {
+  const nick = $('cacar-conta').value;
+  if (!nick) { $('cacar-estado').textContent = 'Nenhuma conta no app.'; return; }
+  const bt = $('cacar-calcular');
+  bt.disabled = true;
+  $('cacar-estado').textContent = 'Calculando (na primeira vez baixa os dados do jogo)…';
+  $('cacar-lista').replaceChildren();
+  const r = await ctl.ondeCacar(nick, ordemCacar, (f) => { $('cacar-estado').textContent = `Calculando… ${Math.round(f * 100)}%`; });
+  bt.disabled = false;
+  if (!r.ok) { $('cacar-estado').textContent = r.erro ?? 'Não deu para calcular.'; return; }
+  const partes = [`${r.liberadas} hunts liberadas`, r.pokemon?.nome ? `com ${r.pokemon.nome}` : null];
+  if (r.sazonal?.tipo) partes.push(`Tipo do dia: ${r.sazonal.tipo}`);
+  if (r.prey?.length) partes.push(`Prey: ${r.prey.map((p) => `${p.nome}${p.texto ? ` (${p.texto})` : ''}`).join(', ')}`);
+  if (r.ajuste?.aplicado) partes.push(`ajustado pelo ritmo medido (${Math.round(r.ajuste.fator * 100)}%)`);
+  $('cacar-estado').textContent = partes.filter(Boolean).join(' · ');
+  const campo = ordemCacar === 'ouro' ? 'ouroH' : ordemCacar === 'shiny' ? 'shinyH' : 'xpH';
+  const linhas = [...r.linhas];
+  if (r.atual && !linhas.some((l) => l.slug === r.atual.slug)) linhas.push(r.atual);
+  $('cacar-lista').replaceChildren(...linhas.map((l, i) => {
+    const atual = r.atual?.slug === l.slug;
+    return el('li', { class: atual ? 'atual' : null },
+      el('span', { class: 'hunt-nome', texto: `${atual && i >= r.linhas.length ? '' : `${i + 1}. `}${l.nome}` }),
+      el('span', { class: 'hunt-num' },
+        'XP/h ', el('strong', { texto: curto(l.xpH) }), ' · Ouro/h ', el('strong', { texto: curto(l.ouroH) }),
+        campo === 'shinyH' ? [' · Shiny/h ', el('strong', { texto: (Number(l.shinyH) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) })] : null,
+        ` · nv ${inteiro(l.nivel)}`),
+      atual ? el('span', { class: 'aqui', texto: 'aqui' }) : botao('Ir', () => irPara(nick, l.slug, l.nome)),
+    );
+  }));
+  if (r.avisos?.length) $('cacar-estado').textContent += ` · ${r.avisos.join(' ')}`;
+}
+
+// ---------- reabastecer ----------
+
+let reabRegras = [];
+
+function desenharReab() {
+  const sel = $('reab-conta');
+  const nicks = [...ctl.hub.sessoes.keys()];
+  const antes = sel.value;
+  sel.replaceChildren(...nicks.map((n) => el('option', { value: n, texto: n })));
+  if (nicks.includes(antes)) sel.value = antes;
+  const nick = sel.value;
+  if (!nick) { $('reab-situacao').textContent = 'Entre numa conta para configurar.'; return; }
+  const e = ctl.estadoReab(nick);
+  $('reab-ligado').checked = e.ligado;
+  $('reab-max').value = inteiro(e.ouroMaxPorDia);
+  $('reab-reserva').value = inteiro(e.reservaOuro);
+  reabRegras = e.regras.map((r) => ({ ...r }));
+  desenharRegras(e);
+  const todas = [...e.opcoes.pocoes, ...e.opcoes.bolas, ...e.opcoes.revives].filter((o) => !reabRegras.some((r) => r.kind === o.kind && r.id === o.id));
+  $('reab-novo').replaceChildren(el('option', { value: '', texto: todas.length ? 'Escolha…' : (e.online ? 'Nada mais para incluir' : 'A lista chega com a conta online') }),
+    ...todas.map((o) => el('option', { value: `${o.kind}:${o.id}`, texto: `${o.nome} — ${inteiro(o.preco)} de ouro` })));
+  const sit = [`Gasto hoje nesta conta: ${curto(e.gastoHoje)} de ouro`, `ouro na conta: ${curto(e.ouro)}`];
+  if (e.projecao) sit.push(`no ritmo de agora: ${curto(e.projecao.porDia)}/dia${e.projecao.passa ? ' (passa do limite)' : ''}`);
+  if (e.avisos.length) sit.push(e.avisos.join('; '));
+  $('reab-situacao').textContent = sit.join(' · ');
+  $('reab-historico').replaceChildren(...e.historico.slice(0, 6).map((h) => el('li', {
+    texto: `${new Date(h.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${inteiro(h.qtd)} ${h.nome} · ${curto(h.custo)} de ouro · ${h.confirmado === true ? 'confirmada' : h.confirmado === false ? 'não apareceu no estoque' : 'conferindo'}`,
+  })));
+}
+
+function desenharRegras(e) {
+  $('reab-regras').replaceChildren(...reabRegras.map((r, i) => el('li', {},
+    el('div', { class: 'regra-topo' },
+      el('label', { class: 'linha alternar' }, el('input', { type: 'checkbox', checked: r.ligado, onchange: (ev) => { reabRegras[i].ligado = ev.target.checked; } }), `${r.nome}${r.estoque != null && e?.online ? ` · tem ${inteiro(r.estoque)}` : ''}`),
+      botao('Tirar', () => { reabRegras.splice(i, 1); desenharRegras(e); }, { class: 'discreto-btn' }),
+    ),
+    el('div', { class: 'regra-campos' },
+      el('label', {}, 'Comprar quando tiver menos de', el('input', { type: 'text', inputmode: 'numeric', value: inteiro(r.abaixoDe), onchange: (ev) => { reabRegras[i].abaixoDe = lerNumero(ev.target.value); } })),
+      el('label', {}, 'Quantidade', el('input', { type: 'text', inputmode: 'numeric', value: inteiro(r.comprar), onchange: (ev) => { reabRegras[i].comprar = lerNumero(ev.target.value); } })),
+    ),
+  )));
+}
+
+async function salvarReab() {
+  const nick = $('reab-conta').value;
+  if (!nick) return;
+  const novo = $('reab-novo').value;
+  if (novo) {
+    const [kind, id] = novo.split(':');
+    const nome = $('reab-novo').selectedOptions[0]?.textContent.split(' — ')[0] ?? '';
+    reabRegras.push({ kind, id: Number(id), nome, ligado: true, abaixoDe: kind === 'ball' ? 1000 : 100, comprar: kind === 'ball' ? 2000 : 1000 });
+  }
+  if (reabRegras.length > 6) { avisar('No máximo 6 itens no reabastecer.', 5000); return; }
+  await ctl.salvarReabastecer(nick, {
+    ligado: $('reab-ligado').checked,
+    ouroMaxPorDia: lerNumero($('reab-max').value),
+    reservaOuro: lerNumero($('reab-reserva').value),
+    regras: reabRegras.map(({ kind, id, nome, ligado, abaixoDe, comprar }) => ({ kind, id, nome, ligado, abaixoDe, comprar })),
+  });
+  avisar('Reabastecer salvo.', 3000);
+  desenharReab();
+}
+
+// ---------- avisos e volta à hunt ----------
+
+function desenharAvisos() {
+  const p = ctl.prefs;
+  $('avisos-ligado').checked = p.avisos.ligado;
+  $('volta-hunt').checked = p.voltaHunt?.ligado !== false;
+  $('avisos-tipos').replaceChildren(...TIPOS_DO_APP.map((t) => el('li', {},
+    el('label', { class: 'linha alternar' }, el('input', { type: 'checkbox', checked: p.avisos.tipos[t] !== false, disabled: !p.avisos.ligado, onchange: async (ev) => { await ctl.mudarPrefs({ tipo: t, tipoLigado: ev.target.checked }); } }), ROTULOS_AVISO[t] ?? t),
+  )));
+}
+
+// ---------- tela apagada e VPN ----------
 
 function itemDeAjuste(texto, feito, rotuloBotao, acao) {
-  const li = document.createElement('li');
-  const span = document.createElement('span');
-  span.textContent = texto;
-  li.append(span);
-  if (rotuloBotao === null) {
-    // Só uma dica: não há como o app conferir.
-  } else if (feito) {
-    const ok = document.createElement('span');
-    ok.className = 'feito';
-    ok.textContent = '✓ feito';
-    li.append(ok);
-  } else {
-    li.append(botao(rotuloBotao, async () => { await acao(); setTimeout(desenharAjustes, 1500); }));
-  }
+  const li = el('li', {}, el('span', { texto }));
+  if (rotuloBotao === null) return li;
+  li.append(feito ? el('span', { class: 'feito', texto: '✓ feito' }) : botao(rotuloBotao, async () => { await acao(); setTimeout(desenharAjustes, 1500); }));
   return li;
 }
 
@@ -192,24 +402,77 @@ async function desenharAjustes() {
   try { b = await android.bateria(); } catch { return; }
   const xiaomi = /xiaomi|redmi|poco/i.test(`${b.fabricante} ${b.modelo}`);
   const itens = [
-    itemDeAjuste('Notificações liberadas (a notificação fixa mostra as contas online)', b.notificacoes, 'Liberar', () => android.pedirNotificacoes()),
+    itemDeAjuste('Notificações liberadas (a fixa mostra as contas online; os avisos chegam por elas)', b.notificacoes, 'Liberar', () => android.pedirNotificacoes()),
     itemDeAjuste('Bateria sem restrição para o PokeHubIdle', b.semOtimizacao, 'Ajustar', () => android.pedirSemOtimizacao()),
   ];
   if (xiaomi) {
     itens.push(
       itemDeAjuste('Xiaomi: início automático ligado', false, 'Abrir', () => android.abrirInicioAutomatico()),
-      itemDeAjuste('Xiaomi: Economia de bateria em "Sem restrições" (em Ajustes do app > Bateria)', false, 'Abrir', () => android.abrirAjustesDoApp()),
+      itemDeAjuste('Xiaomi: Economia de bateria em "Sem restrições" (Ajustes do app > Bateria)', false, 'Abrir', () => android.abrirAjustesDoApp()),
       itemDeAjuste('Xiaomi: trave o app nos recentes (segure o cartão do app e toque no cadeado)', false, null, null),
     );
   }
   $('ajustes').replaceChildren(...itens);
-  $('versao').textContent = `Versão ${VERSAO} · ${b.fabricante} ${b.modelo} · Android ${b.android}`;
+  $('versao').textContent = `PokeHubIdle ${VERSAO} · ${b.fabricante} ${b.modelo} · Android ${b.android}`;
+}
+
+let ultimaVpn = null;
+async function conferirVpn() {
+  try {
+    const r = await android.vpn();
+    ultimaVpn = r;
+    ctl.informarVpn(r);
+    $('vpn-estado').textContent = r.vpn ? `Atenção: ${r.motivos.join('; ')}. O PokeIdle bloqueia conexão por VPN ou proxy.` : 'Sem VPN nem proxy no aparelho.';
+  } catch { /* sem a ponte */ }
+}
+
+// ---------- backup ----------
+
+async function exportar() {
+  const nome = `pokehubidle-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  try {
+    const r = await android.salvarArquivo(nome, ctl.exportar());
+    avisar(`Backup salvo em ${r.onde}.`, 6000);
+    anotar(`Backup exportado: ${r.onde}`);
+  } catch (erro) { avisar(`Backup não salvou: ${erro.message}`, 6000); }
+}
+
+function importar(ev) {
+  const arq = ev.target.files?.[0];
+  if (!arq) return;
+  const leitor = new FileReader();
+  leitor.onload = async () => {
+    const r = await ctl.importar(String(leitor.result ?? ''));
+    avisar(r.ok ? `Importado: ${r.feitos.join(', ')}.` : `Não importei: ${r.motivo}.`, 6000);
+    ev.target.value = '';
+    if (r.ok) { desenharReab(); desenharAvisos(); desenharContas(); }
+  };
+  leitor.onerror = () => avisar('Não consegui ler o arquivo.', 5000);
+  leitor.readAsText(arq);
 }
 
 // ---------- início ----------
 
+function ligarTela() {
+  for (const b of document.querySelectorAll('.abas button')) b.addEventListener('click', () => mostrarAba(b.dataset.aba));
+  $('adicionar').addEventListener('click', adicionar);
+  $('cacar-calcular').addEventListener('click', calcularCacar);
+  for (const b of document.querySelectorAll('.segmentos button')) {
+    b.addEventListener('click', () => {
+      ordemCacar = b.dataset.ordem;
+      for (const x of document.querySelectorAll('.segmentos button')) x.setAttribute('aria-checked', String(x === b));
+    });
+  }
+  $('reab-conta').addEventListener('change', desenharReab);
+  $('reab-salvar').addEventListener('click', salvarReab);
+  $('avisos-ligado').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ avisosLigado: ev.target.checked }); desenharAvisos(); });
+  $('volta-hunt').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ voltaHunt: ev.target.checked }); });
+  $('backup-exportar').addEventListener('click', exportar);
+  $('backup-importar').addEventListener('change', importar);
+}
+
 async function iniciar() {
-  $('versao').textContent = `Versão ${VERSAO}`;
+  ligarTela();
   if (!noAndroid()) {
     avisar('Abra pelo app instalado no Android.');
     $('adicionar').disabled = true;
@@ -217,10 +480,19 @@ async function iniciar() {
   }
   registrarConexao();
   const config = montarConfig({ userAgent: await android.userAgent(), tempos: { ping: 0 } });
-  hub = new Hub({ config });
-  hub.on('log', anotar);
-  hub.on('status', () => { desenharContas(); atualizarServico(); });
-  hub.on('token', async ({ nick, token }) => {
+  ctl = new Controle({ armazem, buscar, config });
+  ctl.on('log', anotar);
+  ctl.on('status', (e) => {
+    desenharContas();
+    atualizarServico();
+    if (['erro', 'reconectando', 'bloqueada'].includes(e?.status)) conferirVpn();
+  });
+  ctl.on('mudou', () => desenharContas());
+  ctl.on('aviso', (a) => {
+    if (document.hidden) android.notificar(a).catch((erro) => anotar(`Aviso no celular: ${erro.message}`));
+    else avisar(`${a.titulo}${a.texto ? ` — ${a.texto}` : ''}`, 12_000);
+  });
+  ctl.on('token', async ({ nick, token }) => {
     const c = dados.get(nick);
     if (!c || !token) return;
     const nova = { ...c, token };
@@ -228,28 +500,26 @@ async function iniciar() {
     await cofre.guardarConta(nova).catch((erro) => anotar(`Cofre: ${erro.message}`));
     anotar(`${nick}: sessão renovada e guardada no cofre`);
   });
-  $('adicionar').addEventListener('click', adicionar);
+  await ctl.carregar();
 
   const contas = await cofre.contas();
   for (const c of contas) dados.set(c.nick, c);
+  if (contas.length) await ligarServico();
   try {
-    hub.carregar(contas);
-  } catch (erro) {
-    avisar(erro.message);
-  }
-  if (hub.sessoes.size) {
-    await android.servico(true, 'Conectando…').catch(() => {});
-    hub.iniciar();
-    anotar(`Conectando ${hub.sessoes.size} conta${hub.sessoes.size === 1 ? '' : 's'}`);
-  }
-  desenharContas();
+    ctl.iniciar(contas);
+    if (contas.length) anotar(`Conectando ${contas.length} conta${contas.length === 1 ? '' : 's'}`);
+  } catch (erro) { avisar(erro.message); }
+  mostrarAba('contas');
   await desenharAjustes();
-  setInterval(desenharContas, 5000);
+  await conferirVpn();
+  setInterval(() => { if (!document.hidden) desenharContas(); }, 5000);
+  setInterval(conferirVpn, 5 * 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     desenharContas();
-    desenharAjustes();
+    if (abaAtual === 'ajustes') desenharAjustes();
   });
+  if (ultimaVpn?.vpn) mostrarAba('ajustes');
 }
 
 iniciar().catch((erro) => avisar(`Erro ao abrir: ${erro.message}`));

@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; connect-src 'self' https://pokeidle.io https://pokeidleguide.io; img-src 'self' data: https:; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; connect-src 'self'; img-src 'self' data: https:; style-src 'self'">
   <title>PokeHubIdle</title>
   <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-  <header>
+  <header class="topo">
     <h1>PokeHubIdle</h1>
-    <p id="versao" class="discreto">Carregando…</p>
+    <p id="resumo-topo" class="discreto">Carregando…</p>
   </header>
-  <main>
-    <p id="aviso" class="aviso" hidden></p>
+  <p id="aviso" class="aviso" role="status" hidden></p>
 
-    <section aria-labelledby="t-contas">
+  <main>
+    <section id="aba-contas" class="aba" aria-labelledby="t-contas">
       <div class="titulo-secao">
         <h2 id="t-contas">Contas</h2>
         <span id="contagem" class="discreto"></span>
@@ -25,17 +25,88 @@
       <button id="adicionar" type="button" class="principal">Adicionar conta</button>
     </section>
 
-    <section aria-labelledby="t-tela">
-      <h2 id="t-tela">Tela apagada</h2>
-      <p class="discreto">Para o Android não fechar o app com a tela apagada:</p>
-      <ul id="ajustes" class="ajustes"></ul>
+    <section id="aba-cacar" class="aba" aria-labelledby="t-cacar" hidden>
+      <h2 id="t-cacar">Onde caçar</h2>
+      <p class="discreto">Compara as hunts liberadas com o pokémon ativo, o Tipo do dia e a Prey da conta. A troca só acontece com o seu toque em Ir.</p>
+      <div class="campos">
+        <label>Conta <select id="cacar-conta"></select></label>
+        <div class="segmentos" role="radiogroup" aria-label="Ordenar por">
+          <button type="button" role="radio" data-ordem="xp" aria-checked="true">XP</button>
+          <button type="button" role="radio" data-ordem="ouro" aria-checked="false">Ouro</button>
+          <button type="button" role="radio" data-ordem="shiny" aria-checked="false">Shiny</button>
+        </div>
+      </div>
+      <button id="cacar-calcular" type="button" class="principal">Calcular</button>
+      <p id="cacar-estado" class="discreto"></p>
+      <ol id="cacar-lista" class="hunts"></ol>
     </section>
 
-    <section aria-labelledby="t-registro">
+    <section id="aba-ajustes" class="aba" aria-labelledby="t-ajustes" hidden>
+      <h2 id="t-ajustes" class="oculto">Ajustes</h2>
+
+      <details id="bloco-reab" open>
+        <summary>Reabastecer</summary>
+        <p class="discreto">Compra com ouro quando o estoque passa do limite. Regras e limites valem para todas as contas; cada conta liga o seu. Diamantes e gemas nunca são gastos.</p>
+        <label class="linha">Conta <select id="reab-conta"></select></label>
+        <label class="linha alternar"><input type="checkbox" id="reab-ligado"> Ligado nesta conta</label>
+        <div class="campos dois">
+          <label>Ouro máximo por dia <input id="reab-max" type="text" inputmode="numeric"></label>
+          <label>Guardar sempre <input id="reab-reserva" type="text" inputmode="numeric"></label>
+        </div>
+        <ul id="reab-regras" class="regras"></ul>
+        <div class="campos">
+          <label>Incluir item <select id="reab-novo"></select></label>
+        </div>
+        <button id="reab-salvar" type="button" class="principal">Salvar reabastecer</button>
+        <p id="reab-situacao" class="discreto"></p>
+        <ol id="reab-historico" class="historico"></ol>
+      </details>
+
+      <details id="bloco-avisos">
+        <summary>Avisos</summary>
+        <label class="linha alternar"><input type="checkbox" id="avisos-ligado"> Avisar no celular</label>
+        <ul id="avisos-tipos" class="opcoes"></ul>
+        <label class="linha alternar"><input type="checkbox" id="volta-hunt"> Depois do nocaute, curar e voltar à hunt sozinho</label>
+      </details>
+
+      <details id="bloco-tela" open>
+        <summary>Tela apagada</summary>
+        <p class="discreto">Para o Android não fechar o app com a tela apagada:</p>
+        <ul id="ajustes" class="ajustes"></ul>
+        <p id="vpn-estado" class="discreto"></p>
+      </details>
+
+      <details id="bloco-backup">
+        <summary>Backup</summary>
+        <p class="discreto">Guarda o reabastecer e os avisos num arquivo em Downloads/PokeHubIdle. A sessão das contas não vai junto: no aparelho novo, entre de novo em cada conta. Também aceita os arquivos reabastecer.json e preferencias.json da pasta dados do hub do PC.</p>
+        <div class="botoes">
+          <button id="backup-exportar" type="button">Exportar</button>
+          <label class="botao-arquivo">Importar<input id="backup-importar" type="file" accept=".json,application/json"></label>
+        </div>
+      </details>
+      <p id="versao" class="discreto rodape"></p>
+    </section>
+
+    <section id="aba-registro" class="aba" aria-labelledby="t-registro" hidden>
       <h2 id="t-registro">Registro</h2>
       <ol id="registro" class="registro"></ol>
     </section>
   </main>
+
+  <nav class="abas" aria-label="Seções">
+    <button type="button" data-aba="contas" aria-current="page">Contas</button>
+    <button type="button" data-aba="cacar">Onde caçar</button>
+    <button type="button" data-aba="ajustes">Ajustes</button>
+    <button type="button" data-aba="registro">Registro</button>
+  </nav>
+
+  <dialog id="dialogo-hunt">
+    <form method="dialog">
+      <h2 id="dialogo-hunt-titulo">Trocar hunt</h2>
+      <ul id="dialogo-hunt-lista" class="lista-hunts"></ul>
+      <button type="submit" value="fechar">Fechar</button>
+    </form>
+  </dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>

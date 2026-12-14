@@ -2,15 +2,36 @@ package io.pokehubidle.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ComponentName;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.ProxyInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.PowerManager;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.webkit.WebSettings;
 import androidx.activity.result.ActivityResult;
+import androidx.core.app.NotificationCompat;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -33,10 +54,16 @@ import com.getcapacitor.annotation.PermissionCallback;
 public class PokeHubPlugin extends Plugin {
 
     private Cofre cofre;
+    private Armazem armazem;
+    private final OkHttpClient http = new OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build();
 
     @Override
     public void load() {
         cofre = new Cofre(getContext());
+        armazem = new Armazem(getContext());
         ConexoesService.criarCanais(getContext());
         Conexoes.get(getContext()).setOuvinte(e -> notifyListeners("conexao", e));
     }
@@ -236,6 +263,205 @@ public class PokeHubPlugin extends Plugin {
     private void aoPermissao(PluginCall call) {
         JSObject r = new JSObject();
         r.put("ok", notificacoesLiberadas());
+        call.resolve(r);
+    }
+
+    // ---- dados públicos do jogo (só dos dois sites; a WebView sozinha esbarra no CORS) ----
+
+    @PluginMethod
+    public void buscar(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!(url.startsWith("https://pokeidle.io/") || url.startsWith("https://pokeidleguide.io/"))) {
+            call.reject("endereço fora do jogo");
+            return;
+        }
+        http.newCall(new Request.Builder().url(url).build()).enqueue(new Callback() {
+            @Override
+            public void onFailure(Call c, IOException erro) {
+                call.reject("sem rede (" + erro.getClass().getSimpleName() + ")");
+            }
+
+            @Override
+            public void onResponse(Call c, Response resposta) {
+                try (Response r = resposta) {
+                    JSObject o = new JSObject();
+                    o.put("ok", r.isSuccessful());
+                    o.put("status", r.code());
+                    o.put("texto", r.body() != null ? r.body().string() : "");
+                    call.resolve(o);
+                } catch (IOException erro) {
+                    call.reject("leitura falhou (" + erro.getClass().getSimpleName() + ")");
+                }
+            }
+        });
+    }
+
+    // ---- armazém (arquivos do app; nada de sessão aqui) ----
+
+    @PluginMethod
+    public void armazemLer(PluginCall call) {
+        try {
+            String[] r = armazem.ler(call.getString("chave", ""));
+            JSObject o = new JSObject();
+            if (r == null) o.put("existe", false);
+            else {
+                o.put("existe", true);
+                o.put("texto", r[0]);
+                o.put("em", Long.parseLong(r[1]));
+            }
+            call.resolve(o);
+        } catch (Exception erro) {
+            call.reject("armazém: não leu (" + erro.getClass().getSimpleName() + ")");
+        }
+    }
+
+    @PluginMethod
+    public void armazemGravar(PluginCall call) {
+        try {
+            armazem.gravar(call.getString("chave", ""), call.getString("texto", ""));
+            call.resolve();
+        } catch (Exception erro) {
+            call.reject("armazém: não gravou (" + erro.getClass().getSimpleName() + ")");
+        }
+    }
+
+    @PluginMethod
+    public void armazemApagar(PluginCall call) {
+        try {
+            armazem.apagar(call.getString("chave", ""));
+            call.resolve();
+        } catch (Exception erro) {
+            call.reject("armazém: não apagou (" + erro.getClass().getSimpleName() + ")");
+        }
+    }
+
+    @PluginMethod
+    public void armazemChaves(PluginCall call) {
+        JSArray lista = new JSArray();
+        for (String k : armazem.chaves(call.getString("prefixo", ""))) lista.put(k);
+        JSObject o = new JSObject();
+        o.put("chaves", lista);
+        call.resolve(o);
+    }
+
+    // ---- avisos no celular ----
+
+    @PluginMethod
+    public void notificar(PluginCall call) {
+        Context ctx = getContext();
+        if (!notificacoesLiberadas()) {
+            call.reject("notificações desligadas");
+            return;
+        }
+        ConexoesService.criarCanais(ctx);
+        String chave = call.getString("chave", String.valueOf(System.currentTimeMillis()));
+        Intent abrir = new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(ctx, 3, abrir, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        String texto = call.getString("texto", "");
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.notify(100 + (chave.hashCode() & 0x7fffff), new NotificationCompat.Builder(ctx, ConexoesService.CANAL_AVISOS)
+                .setSmallIcon(R.drawable.ic_notificacao)
+                .setContentTitle(call.getString("titulo", "PokeHubIdle"))
+                .setContentText(texto)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(texto))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build());
+        }
+        call.resolve();
+    }
+
+    // ---- VPN e proxy (o jogo bloqueia; o app só lembra de desligar) ----
+
+    @PluginMethod
+    public void vpn(PluginCall call) {
+        Context ctx = getContext();
+        ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+        boolean vpn = false;
+        boolean proxy = false;
+        if (cm != null) {
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) vpn = true;
+            }
+            ProxyInfo p = cm.getDefaultProxy();
+            proxy = p != null && p.getHost() != null && !p.getHost().isEmpty();
+        }
+        JSObject o = new JSObject();
+        JSArray nomes = new JSArray();
+        JSArray motivos = new JSArray();
+        if (vpn) {
+            nomes.put("vpn");
+            motivos.put("O Android mostra uma VPN conectada");
+        }
+        if (proxy) {
+            nomes.put("proxy");
+            motivos.put("O Wi-Fi está usando um proxy");
+        }
+        o.put("vpn", vpn || proxy);
+        o.put("nomes", nomes);
+        o.put("motivos", motivos);
+        call.resolve(o);
+    }
+
+    // ---- backup: grava um arquivo em Downloads/PokeHubIdle ----
+
+    @PluginMethod
+    public void salvarArquivo(PluginCall call) {
+        String nome = call.getString("nome", "pokehubidle.json").replaceAll("[^\\w.-]", "_");
+        String texto = call.getString("texto", "");
+        Context ctx = getContext();
+        try {
+            String onde;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, nome);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/PokeHubIdle");
+                Uri uri = ctx.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) throw new IOException("sem acesso a Downloads");
+                try (OutputStream out = ctx.getContentResolver().openOutputStream(uri)) {
+                    if (out == null) throw new IOException("sem acesso a Downloads");
+                    out.write(texto.getBytes(StandardCharsets.UTF_8));
+                }
+                onde = "Downloads/PokeHubIdle/" + nome;
+            } else {
+                File pasta = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (pasta == null) throw new IOException("sem pasta");
+                File f = new File(pasta, nome);
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    out.write(texto.getBytes(StandardCharsets.UTF_8));
+                }
+                onde = f.getAbsolutePath();
+            }
+            JSObject o = new JSObject();
+            o.put("onde", onde);
+            call.resolve(o);
+        } catch (Exception erro) {
+            call.reject("não gravou o arquivo (" + erro.getClass().getSimpleName() + ")");
+        }
+    }
+
+    // ---- ver o jogo da conta ----
+
+    @PluginMethod
+    public void verJogo(PluginCall call) {
+        Intent i = new Intent(getContext(), GameActivity.class);
+        i.putExtra("nick", call.getString("nick", ""));
+        i.putExtra("token", call.getString("token", ""));
+        i.putExtra("dispositivo", call.getString("dispositivo", ""));
+        i.putExtra("podeVincular", Boolean.TRUE.equals(call.getBoolean("podeVincular", false)));
+        startActivityForResult(call, i, "aoFecharJogo");
+    }
+
+    @ActivityCallback
+    private void aoFecharJogo(PluginCall call, ActivityResult resultado) {
+        if (call == null) return;
+        JSObject r = new JSObject();
+        Intent dados = resultado.getData();
+        String token = dados != null ? dados.getStringExtra("token") : null;
+        if (token != null) r.put("token", token);
         call.resolve(r);
     }
 }

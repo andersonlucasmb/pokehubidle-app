@@ -102,6 +102,24 @@ export const cofre = {
   },
 };
 
+// ---------- armazém (dados do jogo e preferências; nunca a sessão) ----------
+
+export const armazem = {
+  async ler(chave) {
+    const r = await ponte().armazemLer({ chave });
+    return r.existe ? { texto: r.texto, em: Number(r.em) || 0 } : null;
+  },
+  gravar: (chave, texto) => ponte().armazemGravar({ chave, texto: String(texto) }),
+  apagar: (chave) => ponte().armazemApagar({ chave }),
+  chaves: async (prefixo = '') => (await ponte().armazemChaves({ prefixo })).chaves,
+};
+
+// fetch dos dados públicos do jogo pelo lado nativo (a WebView esbarra no CORS do site).
+export async function buscar(url) {
+  const r = await ponte().buscar({ url: String(url) });
+  return { ok: !!r.ok, status: Number(r.status) || 0, text: async () => r.texto ?? '' };
+}
+
 // ---------- o resto da ponte ----------
 
 export const android = {
@@ -113,4 +131,8 @@ export const android = {
   abrirInicioAutomatico: () => ponte().abrirInicioAutomatico(),
   abrirAjustesDoApp: () => ponte().abrirAjustesDoApp(),
   pedirNotificacoes: () => ponte().pedirNotificacoes(),
+  notificar: (aviso) => ponte().notificar({ chave: aviso.chave ?? `${aviso.tipo}:${aviso.titulo}`, titulo: aviso.titulo, texto: aviso.texto ?? '' }),
+  vpn: () => ponte().vpn(),
+  salvarArquivo: (nome, texto) => ponte().salvarArquivo({ nome, texto }),
+  verJogo: ({ nick, token, dispositivo, podeVincular }) => ponte().verJogo({ nick, token, dispositivo, podeVincular: !!podeVincular }),
 };
