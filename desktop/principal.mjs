@@ -4,7 +4,7 @@
 // Regras de sempre: login feito por você, sessão só no cofre do Windows (nunca em log), compras só com o
 // seu toque (quem confere é o Guardião, no núcleo), sem VPN.
 
-import { BrowserWindow, Notification, app, ipcMain, protocol, safeStorage, session } from 'electron';
+import { BrowserWindow, Notification, app, ipcMain, protocol, safeStorage, session, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -168,6 +168,9 @@ function lerVpn() {
 
 const armazem = armazemEmPasta(join(DADOS, 'armazem'));
 const ENDERECOS_POST = new Set([`${ORIGEM_JOGO}/auth/conta`, `${ORIGEM_JOGO}/idlehub/me`]);
+// Aviso de versão nova: a última versão publicada e a página de versões do PokeHubIdle no GitHub.
+const ULTIMA_VERSAO = 'https://api.github.com/repos/andersonlucasmb/pokehubidle-app/releases/latest';
+const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-app/releases';
 
 const metodos = {
   abrir: (a) => { abrirConexao(a); return {}; },
@@ -185,7 +188,7 @@ const metodos = {
   armazemApagar: async ({ chave }) => { await armazem.apagar(chave); return {}; },
   armazemChaves: async ({ prefixo }) => ({ chaves: await armazem.chaves(prefixo ?? '') }),
   buscar: async ({ url, metodo = 'GET', cabecalhos = {}, corpo }) => {
-    const leitura = metodo === 'GET' && /^https:\/\/(pokeidle\.io|pokeidleguide\.io)\//.test(url);
+    const leitura = metodo === 'GET' && (/^https:\/\/(pokeidle\.io|pokeidleguide\.io)\//.test(url) || url === ULTIMA_VERSAO);
     const consulta = metodo === 'POST' && ENDERECOS_POST.has(url);
     if (!leitura && !consulta) throw new Error('endereço fora do jogo');
     const headers = Object.fromEntries(Object.entries(cabecalhos ?? {}).filter(([k]) => !/^content-type$/i.test(k)));
@@ -201,6 +204,11 @@ const metodos = {
   notificar: ({ titulo, texto }) => { if (Notification.isSupported()) new Notification({ title: titulo ?? 'PokeHubIdle', body: texto ?? '' }).show(); return {}; },
   vpn: () => lerVpn(),
   medicao: () => ({ em: Date.now(), bateria: null, carregando: true, bytes: 0, rede: 'wifi' }),
+  abrirPagina: async ({ url }) => {
+    if (!(url === PAGINA_VERSOES || String(url).startsWith(`${PAGINA_VERSOES}/`))) throw new Error('endereço fora da página de versões');
+    await shell.openExternal(url);
+    return {};
+  },
   salvarArquivo: ({ nome, texto }) => {
     const pasta = join(homedir(), 'Downloads', 'PokeHubIdle');
     mkdirSync(pasta, { recursive: true });

@@ -28,6 +28,7 @@ import { condicoesDoInicial, situacaoDoInicial } from '../inicial.js';
 import { avisoDeMensagem } from '../avisos-eventos.js';
 import { MercadoDoApp } from './mercado.js';
 import { LivesDoApp } from './lives.js';
+import { ExtrasDoApp } from './extras.js';
 
 export { TIPOS_GALERIA };
 
@@ -39,7 +40,9 @@ export const CHAVES = Object.freeze({
 });
 
 // Tipos de aviso que fazem sentido no app agora (os de lives, mercado e afins chegam depois).
-export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'chocadeira', 'evento', 'prey', 'passe', 'termos', 'mensagem', 'voto', 'inicial', 'mercado', 'compra', 'venda'];
+export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'chocadeira', 'evento', 'prey', 'passe', 'termos', 'mensagem', 'voto', 'inicial', 'mercado', 'compra', 'venda', 'melhorHunt'];
+// Rodadas que mandam comando para o jogo: com Parar tudo ligado, nem tentam.
+const RODADAS_COM_ACAO = new Set(['Reabastecer', 'Volta à hunt', 'Chocadeira', 'Passe', 'Hunt melhor']);
 export const ROTULOS_AVISO = Object.fromEntries(TIPOS_AVISO);
 
 const ESPERA = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -88,6 +91,7 @@ export class Controle extends Emissor {
     this.ligarEventos();
     this.mercado = new MercadoDoApp(this);
     this.lives = new LivesDoApp(this, { plataforma: plataformaLives });
+    this.extras = new ExtrasDoApp(this);
   }
 
   log(texto) { this.emit('log', texto); }
@@ -151,6 +155,7 @@ export class Controle extends Emissor {
     this.galeria = new Galeria(await lerJson(this.armazem, CHAVES.galeria, []), { agora: this.agora });
     await this.mercado.carregar();
     await this.lives.carregar();
+    await this.extras.carregar();
   }
 
   async salvarReab() {
@@ -188,17 +193,37 @@ export class Controle extends Emissor {
       this.setInterval(() => this.rodada('Galeria', () => this.salvarGaleria()), 60_000),
       this.setInterval(() => this.rodada('Mercado', () => this.mercado.rodada()), 60_000),
       this.setInterval(() => this.rodada('Lives', () => this.lives.rodada()), 60_000),
+      this.setInterval(() => this.rodada('Hunt melhor', () => this.extras.rodadaHuntMelhor()), 5 * 60_000),
+      this.setInterval(() => this.rodada('Atividade', () => this.extras.salvar()), 30_000),
     );
   }
 
   rodada(nome, f) {
+    if (this.parado && RODADAS_COM_ACAO.has(nome)) return;
     try {
       const r = f();
       if (r?.catch) r.catch((e) => this.log(`${nome}: ${e.message}`));
     } catch (e) { this.log(`${nome}: ${e.message}`); }
   }
 
+  // ---------- Parar tudo (o mesmo do hub: nenhum comando sai para o jogo até você liberar) ----------
+
+  get parado() { return !!this.hub.guardiao.parado; }
+
+  pararTudo(motivo = 'parado por você no app') {
+    this.hub.pararTudo(motivo);
+    this.avisar({ tipo: 'conta', titulo: 'Parar tudo ligado', texto: 'Nenhum comando sai para o jogo até você tocar em Retomar.' }, { forcar: true });
+    this.emit('parado', { parado: true });
+  }
+
+  liberar() {
+    this.hub.liberar();
+    this.log('Parar tudo desligado: os comandos voltam a sair');
+    this.emit('parado', { parado: false });
+  }
+
   encerrar() {
+    this.extras.salvar();
     this.salvarGaleria();
     this.mercado.salvarPendentes();
     this.lives.encerrar();
@@ -254,6 +279,7 @@ export class Controle extends Emissor {
         reabLigado: this.reabLigadoPara(s.nick),
         semAbatesMin: this.semAbates.get(s.nick) ?? 0,
         relogios: this.relogios(s).slice(0, 4),
+        huntMelhor: this.extras.huntMelhor.get(s.nick) ?? null,
       };
     });
   }
@@ -399,7 +425,7 @@ export class Controle extends Emissor {
     // Confere no estado que o jogo trocou mesmo (ele recusa durante a trava de combate).
     for (let i = 0; i < 20; i++) {
       await this.esperar(500);
-      if (s.conta?.huntSlug === slug) { this.log(`${nick}: foi para a hunt ${hunt.nome} pelo app`); this.emit('mudou', { nick }); return { ok: true }; }
+      if (s.conta?.huntSlug === slug) { this.log(`${nick}: foi para a hunt ${hunt.nome} pelo app`); this.extras.esquecerHuntMelhor(nick); this.emit('mudou', { nick }); return { ok: true }; }
       if (s.ultimoAviso && s.ultimoAviso.em >= enviadoEm) return { ok: false, motivo: `o jogo recusou: ${s.ultimoAviso.texto || 'sem motivo informado'}` };
     }
     return { ok: false, motivo: 'o jogo não trocou (pode estar no meio de uma luta); tente de novo em alguns segundos' };
@@ -553,6 +579,8 @@ export class Controle extends Emissor {
   // ---------- avisos ----------
 
   avisar(aviso, { forcar = false } = {}) {
+    // A Atividade guarda todo aviso de um tipo ligado, mesmo com o aviso no celular desligado.
+    if (forcar || this.prefs.avisos.tipos[aviso.tipo] !== false) this.extras.anotar(aviso);
     if (!forcar && (!this.prefs.avisos.ligado || this.prefs.avisos.tipos[aviso.tipo] === false)) return null;
     this.log(`Aviso: ${aviso.titulo}${aviso.texto ? ` — ${aviso.texto}` : ''}`);
     this.emit('aviso', aviso);

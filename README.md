@@ -59,6 +59,21 @@ A chave é criada uma vez, no seu PC, com a sua senha, e fica só nos segredos d
 
 Com os segredos, o Actions gera também o APK assinado; numa tag `v*`, publica numa Release com o SHA-256.
 
+## Publicar uma versão
+
+1. Suba `version` no `package.json` e escreva o que mudou em `NOVIDADES_APP` (`nucleo/app/versoes.js`); um teste confere que a versão está lá.
+2. Commit, push e a tag da versão: `git tag v1.0.0` e `git push origin v1.0.0`.
+3. O Actions confere que a tag é a versão do `package.json`, roda os testes, gera o APK assinado e publica na página de versões (*Releases*) com as Novidades e o SHA-256.
+4. O app confere a última versão a cada 12 h (Ajustes > Versão e novidades) e avisa uma vez; baixar e instalar é sempre você.
+
+## O que a 1.0 tem além do hub de celular
+
+- **Parar tudo** no topo: nenhum comando sai para o jogo até você tocar em Retomar.
+- **Atividade** (aba Contas): os últimos 60 avisos.
+- **Detalhes da conta**: caça ao vivo, bônus de XP, próximo nível, chance de captura e de shiny, **Planejar a ausência** e as **automações do jogo** (bola, poção e revive; bola só com VIP).
+- **Hunt melhor que a de agora**: conferida a cada 30 min por conta; a troca é sempre você quem faz.
+- **Novidades** e **Relatar um problema** (sem sessões, senhas, e-mails nem nicks) em Ajustes.
+
 ## Regras que continuam valendo
 
 As mesmas do hub do PC: sem VPN, VPS ou proxy; até 4 contas por pessoa, rede e aparelho; login

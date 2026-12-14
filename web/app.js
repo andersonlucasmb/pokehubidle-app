@@ -6,6 +6,8 @@ import { VERSAO } from './versao.js';
 import { montarConfig } from './nucleo/config-padrao.js';
 import { Controle, ROTULOS_AVISO, TIPOS_DO_APP, TIPOS_GALERIA } from './nucleo/app/controle.js';
 import { Medidor } from './nucleo/app/medidor.js';
+import { NOVIDADES_APP, PAGINA_VERSOES, ULTIMA_VERSAO, haVersaoNova, lerUltimaVersao, novidadesDoApp } from './nucleo/app/versoes.js';
+import { montarRelatorio } from './nucleo/relatorio-erro.js';
 import { android, aoMudarRede, armazem, buscar, cofre, livesNativas, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
 
 const $ = (id) => document.getElementById(id);
@@ -166,12 +168,15 @@ function cartaoDaConta(c) {
     onde || c.semAbatesMin >= 10 ? el('p', { class: 'conta-linha' }, ...(onde ?? []), ...(c.semAbatesMin >= 10 ? [' · ', el('span', { class: 'texto-alerta', texto: `sem abates há ${c.semAbatesMin} min` })] : [])) : null,
     c.status === 'online' || r ? visor([['XP/h', r ? curto(r.xpTreinadorH) : '—'], ['Ouro/h', r ? curto(r.ouroH) : '—', 'ganho'], ['Ouro', curto(c.ouro)]], 'mini') : null,
     chips.length ? el('p', { class: 'chips' }, ...chips) : null,
+    c.huntMelhor ? el('p', { class: 'dica' },
+      el('span', {}, 'Hunt melhor:', ' ', fixo(c.huntMelhor.nome), ' ', el('b', { class: 'ganho', texto: `+${c.huntMelhor.ganho}% XP/h` })),
+      botao('Ver', () => abrirTrocaDeHunt(c.nick), { class: 'pequeno' })) : null,
     detalhes.some(Boolean) ? el('p', { class: 'conta-linha discreto' }, ...comPontos(detalhes)) : null,
     el('div', { class: 'botoes tres' },
       botao('Trocar hunt', () => abrirTrocaDeHunt(c.nick), { class: 'principal', disabled: c.status !== 'online' }),
       botao('Ver o jogo', () => verJogo(c.nick), { disabled: !!noJogo || SEM_RETOMAR.includes(c.status) }),
       ligada ? botao('Pausar', () => pausar(c.nick)) : botao('Conectar', () => retomar(c.nick), { disabled: SEM_RETOMAR.includes(c.status) || noJogo === c.nick })),
-    el('div', { class: 'botoes fim' }, botao('Remover', () => remover(c.nick), { class: 'discreto-btn' })),
+    el('div', { class: 'botoes fim' }, botao('Detalhes da conta', () => abrirDetalhes(c.nick), { class: 'discreto-btn' }), botao('Remover', () => remover(c.nick), { class: 'discreto-btn' })),
   );
 }
 
@@ -567,6 +572,225 @@ function abrirTrocaDeHunt(nick) {
   d.showModal();
 }
 
+// ---------- detalhes da conta (caça ao vivo, ausência, automações) ----------
+
+let contaAberta = null;
+let timerDetalhes = null;
+const pct = (v, casas = 1) => (v == null || !Number.isFinite(v) ? '—' : `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: casas })}%`);
+const horasTexto = (h) => (h == null || !Number.isFinite(h) ? null : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}` : `${Math.round(h / 24)} dias`);
+const vezes = (m) => `×${Number(m).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`;
+
+function abrirDetalhes(nick) {
+  contaAberta = nick;
+  $('conta-titulo').textContent = nick;
+  $('auto-estado').textContent = '';
+  desenharDetalhes();
+  desenharChances();
+  desenharAutomacoes();
+  const d = $('dialogo-conta');
+  if (!d.open) d.showModal();
+  clearInterval(timerDetalhes);
+  timerDetalhes = setInterval(() => { if (d.open) desenharDetalhes(); else clearInterval(timerDetalhes); }, 5000);
+}
+
+function desenharDetalhes() {
+  if (!contaAberta) return;
+  const d = ctl.extras.detalhe(contaAberta);
+  if (!d.ok) {
+    $('conta-ao-vivo').replaceChildren();
+    $('conta-ritmo').replaceChildren();
+    $('conta-linhas').replaceChildren(el('li', { texto: d.motivo }));
+    return;
+  }
+  const r = d.ritmo;
+  const k = d.contagem;
+  $('conta-ao-vivo').replaceChildren(...visor([
+    ['Abates', inteiro(k.abates)], ['Capturas', inteiro(k.capturas)], ['Shiny', `${inteiro(k.shinies)}/${inteiro(k.shiniesVistos)}`],
+  ]).childNodes);
+  $('conta-ritmo').replaceChildren(...visor([
+    ['Abates/h', r ? curto(r.abatesH) : '—'], ['Ouro/h', r ? curto(r.ouroH) : '—', 'ganho'], ['Lucro/h', d.custos.lucroH != null ? curto(d.custos.lucroH) : '—', d.custos.lucroH > 0 ? 'ganho' : d.custos.lucroH < 0 ? 'perda' : null],
+  ]).childNodes);
+  const linhas = [];
+  const b = d.xp.bonus;
+  if (b?.itens?.length) linhas.push(el('li', {}, 'Bônus de XP:', ' ', ...comPontos(b.itens.map((i) => el('span', {}, i.nome, ' ', el('b', { texto: vezes(i.mult) }))))));
+  if (b) linhas.push(el('li', {}, `XP do treinador ${vezes(b.treinador)}`, ' · ', `do pokémon ${vezes(b.pokemon)}`));
+  const pt = d.painel.treinador?.progresso;
+  const pp = d.painel.pokemon?.progresso;
+  const prox = [pt?.horas != null ? `treinador em ${horasTexto(pt.horas)}` : null, pp?.horas != null ? `pokémon em ${horasTexto(pp.horas)}` : null].filter(Boolean);
+  if (prox.length) linhas.push(el('li', {}, 'Próximo nível:', ' ', ...comPontos(prox)));
+  if (k.desmaios) linhas.push(el('li', { class: 'texto-alerta' }, `${k.desmaios} desmaio${k.desmaios === 1 ? '' : 's'} nesta abertura`));
+  linhas.push(el('li', {}, `Gasto da caça: ${curto(d.custos.custo)} de ouro`, ' · ', `online ${duracao(d.horas * 3_600_000)}`));
+  $('conta-linhas').replaceChildren(...linhas);
+  $('conta-capturas').replaceChildren(...d.capturas.map((c) => el('li', {},
+    new Date(c.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), ' · ', fixo(c.nome ?? 'Pokémon'), c.nivel != null ? ` nv ${c.nivel}` : '', c.shiny ? ' ✦' : '')));
+  const hm = d.huntMelhor;
+  $('conta-hunt-melhor').hidden = !hm;
+  if (hm) $('conta-hunt-melhor').replaceChildren(el('span', {}, 'Hunt melhor:', ' ', fixo(hm.nome), ' ', el('b', { class: 'ganho', texto: `+${hm.ganho}% XP/h` })), botao('Trocar', () => { $('dialogo-conta').close(); abrirTrocaDeHunt(contaAberta); }, { class: 'pequeno' }));
+  desenharAusencia();
+}
+
+async function desenharChances() {
+  const nick = contaAberta;
+  $('conta-chances').textContent = 'Calculando as chances…';
+  const c = await ctl.extras.chances(nick);
+  if (nick !== contaAberta) return;
+  if (c.erro || !c.hunt) { $('conta-chances').textContent = c.erro ?? ''; return; }
+  const umEm = (x) => (x > 0 ? `1 em ${inteiro(1 / x)}` : '—');
+  $('conta-chances').replaceChildren(...comPontos([
+    `Captura média nesta hunt: ${pct(c.hunt.captura)}`,
+    c.hunt.shiny > 0 ? `shiny ${umEm(c.hunt.shiny)}` : null,
+    c.bola?.nome ? el('span', {}, 'bola', ' ', fixo(c.bola.nome)) : null,
+  ]));
+}
+
+function desenharAusencia() {
+  if (!contaAberta) return;
+  const r = ctl.extras.ausencia(contaAberta, lerNumero($('ausencia-horas').value) || 8);
+  if (!r.ok) { $('ausencia-lista').replaceChildren(); $('ausencia-nota').textContent = r.motivo; return; }
+  if (!r.linhas.length) {
+    $('ausencia-lista').replaceChildren();
+    $('ausencia-nota').textContent = 'O gasto por hora aparece depois de alguns minutos caçando nesta abertura.';
+    return;
+  }
+  $('ausencia-lista').replaceChildren(...r.linhas.map((l) => el('li', { class: l.falta ? 'falta' : null },
+    fixo(l.nome), ': ', `gasta ${inteiro(l.precisa)}`, ' · ', `tem ${inteiro(l.tem)}`, ' · ', l.falta ? el('b', { texto: `falta ${inteiro(l.falta)}` }) : 'dá')));
+  $('ausencia-nota').replaceChildren(...comPontos([
+    `No gasto por hora medido nesta abertura, para ${r.horas} h.`,
+    r.custo ? `Comprar o que falta sai por ~${curto(r.custo)} de ouro na loja.` : null,
+    'Comprar é com você (ou com o Reabastecer, se estiver ligado).',
+  ]));
+}
+
+function desenharAutomacoes(r = ctl.extras.automacoes(contaAberta)) {
+  const sem = !r.ok;
+  for (const id of ['auto-bola', 'auto-pocao', 'auto-revive']) $(id).disabled = sem || !r.online;
+  if (sem) { $('auto-vip').textContent = r.motivo; return; }
+  $('auto-vip').textContent = r.vip.ativo ? (r.vip.permanente ? 'VIP permanente' : r.vip.ate ? `VIP até ${new Date(r.vip.ate).toLocaleDateString('pt-BR')}` : 'VIP ativo') : 'Sem VIP: a bola automática só liga com VIP.';
+  $('auto-bola').value = r.bola.modo;
+  $('auto-bola').disabled = !r.online || !r.vip.ativo;
+  $('auto-pocao').checked = r.pocao.ligada;
+  $('auto-revive').checked = r.revive.ligado;
+  if (!r.online) $('auto-estado').textContent = 'A conta precisa estar online para mudar.';
+}
+
+async function mudarAutomacao(pedido) {
+  const nick = contaAberta;
+  $('auto-estado').textContent = 'Mudando no jogo…';
+  const r = await ctl.extras.mudarAutomacoes(nick, pedido);
+  if (nick !== contaAberta) return;
+  $('auto-estado').textContent = r.ok ? (r.pendente ? 'Pedido enviado; o jogo ainda não confirmou.' : 'Mudou no jogo.') : `Não mudou: ${r.motivo}.`;
+  desenharAutomacoes(r.ok ? r : undefined);
+}
+
+// ---------- versões, novidades e relatório de erro ----------
+
+const CHAVE_VERSOES = 'prefs/versoes.json';
+let versoes = { vista: null, conferidaEm: 0, ultima: null, avisada: null };
+const salvarVersoes = () => armazem.gravar(CHAVE_VERSOES, JSON.stringify(versoes)).catch(() => {});
+
+const listaDeNovidades = (lista) => lista.map((n) => el('li', {}, el('b', { translate: 'no', texto: `PokeHubIdle ${n.versao}` }), el('ul', {}, ...n.itens.map((t) => el('li', { texto: t })))));
+
+async function carregarVersoes() {
+  try { const c = await armazem.ler(CHAVE_VERSOES); if (c?.texto) versoes = { ...versoes, ...JSON.parse(c.texto) }; } catch { /* começa do zero */ }
+  // Novidades: uma vez depois de cada atualização (na primeira instalação, nada).
+  const n = novidadesDoApp(versoes.vista, VERSAO);
+  if (n.gravar) { versoes.vista = n.gravar; salvarVersoes(); }
+  if (n.mostrar.length) {
+    $('novidades-agora').replaceChildren(...listaDeNovidades(n.mostrar));
+    $('dialogo-novidades').showModal();
+  }
+}
+
+async function conferirVersao({ forcar = false } = {}) {
+  if (!forcar && Date.now() - (versoes.conferidaEm ?? 0) < 12 * 3_600_000) { desenharVersao(); return; }
+  try {
+    const r = await buscar(ULTIMA_VERSAO, { headers: { Accept: 'application/vnd.github+json' } });
+    versoes.conferidaEm = Date.now();
+    if (r.status === 404) versoes.ultima = null; // nenhuma versão publicada ainda
+    else if (r.ok) versoes.ultima = lerUltimaVersao(await r.json());
+    else throw new Error(`HTTP ${r.status}`);
+    salvarVersoes();
+    if (haVersaoNova(VERSAO, versoes.ultima) && versoes.avisada !== versoes.ultima.versao) {
+      versoes.avisada = versoes.ultima.versao;
+      salvarVersoes();
+      ctl?.avisar({ tipo: 'conta', titulo: `Versão nova do PokeHubIdle: ${versoes.ultima.versao}`, texto: 'Baixe o APK na página de versões (Ajustes > Versão e novidades).' }, { forcar: true });
+    }
+  } catch (erro) {
+    if (forcar) avisar(`Não deu para conferir a versão: ${erro.message}`, 6000);
+    anotar(`Versão nova: ${erro.message}`);
+  }
+  desenharVersao();
+}
+
+function desenharVersao() {
+  const u = versoes.ultima;
+  const nova = haVersaoNova(VERSAO, u);
+  const quando = versoes.conferidaEm ? new Date(versoes.conferidaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
+  $('versao-estado').replaceChildren(
+    el('p', { class: nova ? 'destaque' : null }, ...(nova ? ['Versão nova:', ' ', el('b', { translate: 'no', texto: u.versao }), ' ', `(você está na ${VERSAO})`] : [`Você está na versão ${VERSAO}`, u ? ', a mais nova publicada.' : '.'])),
+    ...(quando ? [el('p', { class: 'discreto' }, 'Conferido em', ' ', quando)] : []),
+  );
+  $('versao-pagina').classList.toggle('principal', nova);
+  $('novidades-lista').replaceChildren(...listaDeNovidades(NOVIDADES_APP.slice(0, 4)));
+}
+
+async function abrirPaginaDeVersoes() {
+  const url = haVersaoNova(VERSAO, versoes.ultima) ? versoes.ultima.url : PAGINA_VERSOES;
+  try { await android.abrirPagina(url); } catch (erro) { avisar(`Não abriu a página: ${erro.message}`, 6000); }
+}
+
+let relatorioAtual = null;
+async function montarRelatorioDoApp() {
+  let b = {};
+  try { b = await android.bateria(); } catch { /* sem dados do aparelho */ }
+  const contas = ctl ? ctl.cartoes().map((c) => ({ nick: c.nick, status: c.status, nivel: c.nivel })) : [];
+  const texto = montarRelatorio({
+    versao: VERSAO,
+    modo: b.pc ? 'PC' : 'Android',
+    sistema: b.pc ? `PC (${b.modelo ?? '?'})` : `${b.fabricante ?? '?'} ${b.modelo ?? '?'} · Android ${b.android ?? '?'}`,
+    electron: '-', node: '-',
+    idioma: globalThis.I18N?.idioma ?? 'pt',
+    contas,
+    prefs: { avisos: ctl?.prefs, reabastecer: ctl?.reab?.config, tema: globalThis.TEMA?.atual, parado: ctl?.parado },
+    registros: registro,
+  }).replace(/^Hub: /m, 'App: ').replace(/^Electron: .*\n/m, '').replace('== Registro do hub', '== Registro do app');
+  relatorioAtual = texto;
+  $('relatorio-texto').textContent = texto;
+  $('relatorio-texto').hidden = false;
+  $('relatorio-salvar').hidden = false;
+}
+
+async function salvarRelatorio() {
+  if (!relatorioAtual) return;
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const nome = `relatorio-pokehubidle-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.txt`;
+  try {
+    const r = await android.salvarArquivo(nome, relatorioAtual);
+    avisar(`Relatório salvo em ${r.onde}.`, 8000);
+  } catch (erro) { avisar(`O relatório não salvou: ${erro.message}`, 8000); }
+}
+
+// ---------- Atividade e Parar tudo ----------
+
+function desenharAtividade() {
+  if (!ctl) return;
+  const a = ctl.extras.atividade();
+  $('atividade-novos').hidden = !a.novos;
+  $('atividade-novos').textContent = `${a.novos} novo${a.novos === 1 ? '' : 's'}`;
+  if (!$('bloco-atividade').open) return;
+  $('atividade-lista').replaceChildren(...(a.lista.length ? a.lista.map((x) => el('li', {},
+    el('span', { class: 'hora', texto: new Date(x.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) }),
+    el('b', { texto: x.titulo }), x.texto ? el('span', { texto: x.texto }) : null))
+    : [el('li', { class: 'discreto', texto: 'Nenhum aviso ainda.' })]));
+}
+
+function desenharParado() {
+  const parado = !!ctl?.parado;
+  $('faixa-parado').hidden = !parado;
+  $('parar-tudo').hidden = parado;
+}
+
 async function irPara(nick, slug, nome) {
   avisar(`${nick}: indo para ${nome}…`);
   const r = await ctl.trocarHunt(nick, slug);
@@ -847,6 +1071,19 @@ function ligarTela() {
     marcarTema();
   });
   $('medicao-comecar').addEventListener('click', comecarMedicao);
+  $('parar-tudo').addEventListener('click', () => { ctl?.pararTudo(); desenharParado(); });
+  $('versao-conferir').addEventListener('click', () => conferirVersao({ forcar: true }));
+  $('versao-pagina').addEventListener('click', abrirPaginaDeVersoes);
+  $('bloco-versao').addEventListener('toggle', () => { if ($('bloco-versao').open) desenharVersao(); });
+  $('relatorio-montar').addEventListener('click', montarRelatorioDoApp);
+  $('relatorio-salvar').addEventListener('click', salvarRelatorio);
+  $('retomar-tudo').addEventListener('click', () => { ctl?.liberar(); desenharParado(); });
+  $('bloco-atividade').addEventListener('toggle', () => { if ($('bloco-atividade').open && ctl) { ctl.extras.marcarVista(); desenharAtividade(); } });
+  $('ausencia-horas').addEventListener('input', desenharAusencia);
+  $('auto-bola').addEventListener('change', (ev) => mudarAutomacao({ autoBallSemParar: ev.target.value === 'semParar', autoBallAteCapturar: ev.target.value === 'ateCapturar' }));
+  $('auto-pocao').addEventListener('change', (ev) => mudarAutomacao({ autoPotion: ev.target.checked }));
+  $('auto-revive').addEventListener('change', (ev) => mudarAutomacao({ autoRevive: ev.target.checked }));
+  $('dialogo-conta').addEventListener('close', () => { contaAberta = null; clearInterval(timerDetalhes); });
   $('passe-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ passe: ev.target.checked }); anotar(`Resgate do Passe ${ev.target.checked ? 'ligado' : 'desligado'}`); });
   $('chocadeira-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ chocadeira: ev.target.checked }); anotar(`Chocadeira automática ${ev.target.checked ? 'ligada' : 'desligada'}`); });
   $('galeria-conta').addEventListener('change', desenharGaleria);
@@ -897,6 +1134,10 @@ async function iniciar() {
     if (['erro', 'reconectando', 'bloqueada'].includes(e?.status)) conferirVpn();
   });
   ctl.on('mudou', () => desenharContas());
+  ctl.on('atividade', () => desenharAtividade());
+  ctl.on('parado', () => { desenharParado(); desenharContas(); });
+  desenharParado();
+  desenharAtividade();
   ctl.on('galeria', () => { if (abaAtual === 'jogo') desenharGaleria(); });
   ctl.on('mercado', () => { if (abaAtual === 'mercado') desenharMercado(); });
   ctl.on('aviso', (a) => {
@@ -912,6 +1153,10 @@ async function iniciar() {
     anotar(`${nick}: sessão renovada e guardada no cofre`);
   });
   await ctl.carregar();
+  desenharAtividade();
+  await carregarVersoes();
+  setTimeout(() => conferirVersao(), 20_000);
+  setInterval(() => conferirVersao(), 3_600_000);
   medidor = new Medidor({ armazem });
   await medidor.carregar();
   aoMudarRede((motivo) => anotar(`Rede: ${motivo}; reconectando as contas pela rede nova`));

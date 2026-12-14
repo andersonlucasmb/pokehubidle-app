@@ -14,7 +14,12 @@
     <img class="marca" src="emblema.svg" alt="" width="32" height="26">
     <h1>PokeHubIdle</h1>
     <p id="resumo-topo">Carregando…</p>
+    <button id="parar-tudo" type="button" class="parar">Parar tudo</button>
   </header>
+  <div id="faixa-parado" class="faixa-parado" role="alert" hidden>
+    <p>Parar tudo ligado: nenhum comando sai para o jogo.</p>
+    <button id="retomar-tudo" type="button" class="ambar">Retomar</button>
+  </div>
   <p id="aviso" class="aviso" role="status" hidden></p>
 
   <main>
@@ -28,6 +33,12 @@
       <ul id="contas" class="contas"></ul>
       <p id="sem-contas" class="vazio" hidden><img src="logo.svg" alt="" width="104" height="88">Nenhuma conta ainda. Feche o hub do PC antes de entrar: cada conta aceita uma conexão só.</p>
       <button id="adicionar" type="button" class="principal">Adicionar conta</button>
+
+      <details id="bloco-atividade">
+        <summary>Atividade <span id="atividade-novos" class="selo" hidden></span></summary>
+        <p class="discreto">Os últimos 60 avisos, inclusive os que não chegaram como notificação.</p>
+        <ol id="atividade-lista" class="atividade"></ol>
+      </details>
     </section>
 
     <section id="aba-cacar" class="aba" aria-labelledby="t-cacar" hidden>
@@ -233,6 +244,24 @@
           <label class="botao-arquivo">Importar<input id="backup-importar" type="file" accept=".json,application/json"></label>
         </div>
       </details>
+      <details id="bloco-versao">
+        <summary>Versão e novidades</summary>
+        <div id="versao-estado" class="dica-linha"></div>
+        <div class="botoes">
+          <button id="versao-conferir" type="button">Conferir versão nova</button>
+          <button id="versao-pagina" type="button">Página de versões</button>
+        </div>
+        <ul id="novidades-lista" class="novidades"></ul>
+      </details>
+
+      <details id="bloco-relatorio">
+        <summary>Relatar um problema</summary>
+        <p class="discreto">Monta um relatório em texto com a versão, o aparelho, a situação das contas e as últimas linhas do registro, para anexar num problema no GitHub. Sessões, senhas, e-mails e nicks ficam de fora. Confira o texto antes de salvar; o app não envia nada sozinho.</p>
+        <button id="relatorio-montar" type="button">Montar o relatório</button>
+        <pre id="relatorio-texto" class="relatorio" translate="no" hidden></pre>
+        <button id="relatorio-salvar" type="button" class="principal" hidden>Salvar em Downloads</button>
+      </details>
+
       <details id="bloco-registro">
         <summary>Registro</summary>
         <ol id="registro" class="registro" translate="no"></ol>
@@ -249,6 +278,42 @@
     <button type="button" data-aba="mercado">Mercado</button>
     <button type="button" data-aba="ajustes">Ajustes</button>
   </nav>
+
+  <dialog id="dialogo-conta" aria-labelledby="conta-titulo">
+    <form method="dialog">
+      <h2 id="conta-titulo" translate="no"></h2>
+      <p id="conta-hunt-melhor" class="dica" hidden></p>
+      <h3>Caça ao vivo</h3>
+      <dl id="conta-ao-vivo" class="visor mini"></dl>
+      <dl id="conta-ritmo" class="visor mini"></dl>
+      <ul id="conta-linhas" class="linhas"></ul>
+      <p id="conta-chances" class="discreto"></p>
+      <ol id="conta-capturas" class="historico"></ol>
+
+      <h3>Planejar a ausência</h3>
+      <label class="linha">Vou deixar caçando por (horas) <input id="ausencia-horas" type="text" inputmode="numeric" value="8"></label>
+      <ul id="ausencia-lista" class="historico"></ul>
+      <p id="ausencia-nota" class="discreto"></p>
+
+      <h3>Automações do jogo</h3>
+      <p id="auto-vip" class="discreto"></p>
+      <label class="linha">Bola automática
+        <select id="auto-bola"><option value="desligada">Desligada</option><option value="ateCapturar">Até capturar</option><option value="semParar">Sem parar</option></select>
+      </label>
+      <label class="linha alternar"><input type="checkbox" id="auto-pocao"> Poção automática</label>
+      <label class="linha alternar"><input type="checkbox" id="auto-revive"> Revive automático</label>
+      <p id="auto-estado" class="discreto"></p>
+      <button type="submit" value="fechar">Fechar</button>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-novidades" aria-labelledby="novidades-titulo">
+    <form method="dialog">
+      <h2 id="novidades-titulo">Novidades</h2>
+      <ul id="novidades-agora" class="novidades"></ul>
+      <button type="submit" value="fechar" class="principal">Entendi</button>
+    </form>
+  </dialog>
 
   <dialog id="dialogo-hunt">
     <form method="dialog">

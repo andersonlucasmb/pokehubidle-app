@@ -1,7 +1,8 @@
 # Gera o APK do PokeHubIdle a cada envio para a main e a cada tag v*.
 # - Sempre: roda os testes do núcleo e gera o APK de teste (debug), baixável na aba Actions.
 # - Com os segredos da chave cadastrados: gera também o APK assinado (o que se instala por cima
-#   da versão anterior sem perder o login). Numa tag v*, publica esse APK numa Release.
+#   da versão anterior sem perder o login). Numa tag v*, confere que a tag é a versão do package.json
+#   e publica esse APK na página de versões, com as Novidades da versão (ferramentas/notas-da-versao.mjs).
 name: APK Android
 
 on:
@@ -36,6 +37,10 @@ jobs:
 
       - name: Testes do núcleo
         run: npm test
+
+      - name: A tag é a versão do package.json (só em tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node ferramentas/notas-da-versao.mjs "${GITHUB_REF_NAME}" > "$RUNNER_TEMP/notas.md"
 
       - name: Monta o app e sincroniza com o Android
         run: npm run android:sync
@@ -108,4 +113,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" saida/PokeHubIdle-${APP_VERSION_NAME}.apk saida/SHA256SUMS.txt \
-            --title "PokeHubIdle ${GITHUB_REF_NAME}" --notes "APK assinado. Confira o SHA-256 antes de instalar."
+            --title "PokeHubIdle ${GITHUB_REF_NAME}" --notes-file "$RUNNER_TEMP/notas.md"

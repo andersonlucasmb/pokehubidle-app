@@ -270,13 +270,36 @@ public class PokeHubPlugin extends Plugin {
         call.resolve(r);
     }
 
+    // ---- página de versões do PokeHubIdle no GitHub (aviso de versão nova) ----
+
+    static final String ULTIMA_VERSAO = "https://api.github.com/repos/andersonlucasmb/pokehubidle-app/releases/latest";
+    static final String PAGINA_VERSOES = "https://github.com/andersonlucasmb/pokehubidle-app/releases";
+
+    // Abre a página de versões no navegador do celular. Só ela: nenhum outro endereço sai daqui.
+    @PluginMethod
+    public void abrirPagina(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!(url.equals(PAGINA_VERSOES) || url.startsWith(PAGINA_VERSOES + "/"))) {
+            call.reject("endereço fora da página de versões");
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception erro) {
+            call.reject("nenhum navegador abriu a página");
+        }
+    }
+
     // ---- dados públicos do jogo (só dos dois sites; a WebView sozinha esbarra no CORS) ----
 
     @PluginMethod
     public void buscar(PluginCall call) {
         String url = call.getString("url", "");
         String metodo = call.getString("metodo", "GET");
-        boolean leitura = "GET".equals(metodo) && (url.startsWith("https://pokeidle.io/") || url.startsWith("https://pokeidleguide.io/"));
+        boolean leitura = "GET".equals(metodo) && (url.startsWith("https://pokeidle.io/") || url.startsWith("https://pokeidleguide.io/") || url.equals(ULTIMA_VERSAO));
         // POST só para as duas leituras da conta que a tela oficial faz (Termos aceitos e voto do IdleHub).
         boolean consulta = "POST".equals(metodo) && (url.equals("https://pokeidle.io/auth/conta") || url.equals("https://pokeidle.io/idlehub/me"));
         if (!leitura && !consulta) {
@@ -439,7 +462,7 @@ public class PokeHubPlugin extends Plugin {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, nome);
-                v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                v.put(MediaStore.MediaColumns.MIME_TYPE, nome.endsWith(".txt") ? "text/plain" : "application/json");
                 v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/PokeHubIdle");
                 Uri uri = ctx.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (uri == null) throw new IOException("sem acesso a Downloads");

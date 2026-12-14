@@ -160,6 +160,7 @@ export const android = {
   notificar: (aviso) => ponte().notificar({ chave: aviso.chave ?? `${aviso.tipo}:${aviso.titulo}`, titulo: aviso.titulo, texto: aviso.texto ?? '' }),
   vpn: () => ponte().vpn(),
   salvarArquivo: (nome, texto) => ponte().salvarArquivo({ nome, texto }),
+  abrirPagina: (url) => ponte().abrirPagina({ url }),
   medicao: () => ponte().medicao(),
   verJogo: ({ nick, token, dispositivo, podeVincular }) => ponte().verJogo({ nick, token, dispositivo, podeVincular: !!podeVincular }),
 };

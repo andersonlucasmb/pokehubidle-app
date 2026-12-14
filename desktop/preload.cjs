@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const NOMES = ['abrir', 'enviar', 'fechar', 'userAgent', 'entrar', 'verJogo', 'cofreGuardar', 'cofreLer', 'cofreApagar', 'cofreChaves',
   'armazemLer', 'armazemGravar', 'armazemApagar', 'armazemChaves', 'buscar', 'servico', 'bateria', 'pedirSemOtimizacao',
-  'abrirInicioAutomatico', 'abrirAjustesDoApp', 'pedirNotificacoes', 'notificar', 'vpn', 'medicao', 'salvarArquivo',
+  'abrirInicioAutomatico', 'abrirAjustesDoApp', 'pedirNotificacoes', 'notificar', 'vpn', 'medicao', 'salvarArquivo', 'abrirPagina',
   'livesAbrir', 'livesFechar', 'livesLer', 'livesEntrar'];
 
 const ouvintes = {};
