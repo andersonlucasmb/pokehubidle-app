@@ -157,6 +157,10 @@
     <section id="aba-ajustes" class="aba" aria-labelledby="t-ajustes" hidden>
       <h2 id="t-ajustes" class="oculto">Ajustes</h2>
 
+      <label class="linha">Idioma
+        <select id="idioma" translate="no"><option value="pt">Português</option><option value="en">English</option><option value="es">Español</option></select>
+      </label>
+
       <details id="bloco-medicao">
         <summary>Medição (bateria e dados)</summary>
         <p class="discreto">Para o teste da noite: aperte Começar, apague a tela e deixe o celular fora da tomada. De manhã, abra aqui e veja os números. A bateria só conta o tempo fora da tomada.</p>
@@ -210,9 +214,9 @@
       </details>
       <details id="bloco-registro">
         <summary>Registro</summary>
-        <ol id="registro" class="registro"></ol>
+        <ol id="registro" class="registro" translate="no"></ol>
       </details>
-      <p id="versao" class="discreto rodape"></p>
+      <p id="versao" class="discreto rodape" translate="no"></p>
     </section>
 
   </main>
@@ -232,6 +236,9 @@
       <button type="submit" value="fechar">Fechar</button>
     </form>
   </dialog>
+  <script src="i18n-dicionario.js"></script>
+  <script src="i18n-app.js"></script>
+  <script src="i18n.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

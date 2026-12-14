@@ -9,6 +9,9 @@ import { Medidor } from './nucleo/app/medidor.js';
 import { android, aoMudarRede, armazem, buscar, cofre, livesNativas, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
 
 const $ = (id) => document.getElementById(id);
+// Texto que não passa pela página (confirmações e notificações do celular): traduz aqui.
+const tr = (t) => globalThis.I18N?.t?.(t) ?? t;
+const confirmar = (t) => confirm(tr(t));
 const LIMITE = 4;
 const LIGADAS = new Set(['online', 'conectando', 'reconectando']);
 const FALHAS = new Set(['bloqueada', 'rede-banida', 'rede-cheia', 'sessao-invalida', 'banida', 'excluida', 'sem-nick']);
@@ -59,6 +62,10 @@ function el(tag, props = {}, ...filhos) {
   e.append(...filhos.flat().filter((f) => f != null && f !== false));
   return e;
 }
+// Nome que vem do jogo ou do usuário (conta, pokémon, item, hunt, canal): não passa pela tradução.
+const fixo = (t) => el('span', { translate: 'no', texto: t });
+// Junta pedaços com " · " entre eles, cada um no seu nó (a tradução é por nó de texto).
+const comPontos = (pedacos) => pedacos.filter((x) => x != null && x !== '').flatMap((x, i) => (i ? [' · ', x] : [x]));
 const botao = (texto, aoTocar, props = {}) => el('button', { type: 'button', onclick: aoTocar, ...props, texto });
 
 // ---------- registro e avisos na tela ----------
@@ -109,9 +116,9 @@ function cartaoDaConta(c) {
   const ligada = LIGADAS.has(c.status);
   const linhaNivel = [
     c.nivel != null ? el('span', {}, 'Treinador ', el('strong', { texto: inteiro(c.nivel) })) : null,
-    c.ativo ? el('span', {}, ` · ${c.ativo.nome ?? 'Pokémon'}${c.ativo.shiny ? ' ✦' : ''} `, el('strong', { texto: c.ativo.nivel != null ? `nv ${inteiro(c.ativo.nivel)}` : '' })) : null,
+    c.ativo ? el('span', {}, ' · ', c.ativo.nome ? fixo(c.ativo.nome) : 'Pokémon', c.ativo.shiny ? ' ✦ ' : ' ', el('strong', { texto: c.ativo.nivel != null ? `nv ${inteiro(c.ativo.nivel)}` : '' })) : null,
   ];
-  const ondeEsta = c.noCentro ? 'No Centro Pokémon' : c.hunt ? `Hunt: ${c.hunt.nome}` : null;
+  const ondeEsta = c.noCentro ? ['No Centro Pokémon'] : c.hunt ? ['Hunt: ', fixo(c.hunt.nome)] : null;
   const r = c.ritmo;
   const numeros = el('dl', { class: 'numeros' },
     el('div', {}, el('dt', { texto: 'XP/h' }), el('dd', { texto: r ? curto(r.xpTreinadorH) : '—' })),
@@ -121,25 +128,25 @@ function cartaoDaConta(c) {
   const e = c.estoque;
   const pouco = (x) => (x?.horasRestantes != null && x.horasRestantes < 0.5 ? 'pouco' : null);
   const estoque = e?.temEstoque ? el('p', { class: 'estoque' },
-    el('span', { class: pouco(e.pocoes) }, `${e.pocaoNome ?? 'Poções'}: ${inteiro(e.pocoes?.qtd)}${horasRestantes(e.pocoes?.horasRestantes)}`),
-    el('span', { class: pouco(e.bolas) }, `${e.bolaNome ?? 'Bolas'}: ${inteiro(e.bolas?.qtd)}${horasRestantes(e.bolas?.horasRestantes)}`),
+    el('span', { class: pouco(e.pocoes) }, e.pocaoNome ? fixo(e.pocaoNome) : 'Poções', `: ${inteiro(e.pocoes?.qtd)}${horasRestantes(e.pocoes?.horasRestantes)}`),
+    el('span', { class: pouco(e.bolas) }, e.bolaNome ? fixo(e.bolaNome) : 'Bolas', `: ${inteiro(e.bolas?.qtd)}${horasRestantes(e.bolas?.horasRestantes)}`),
     el('span', {}, `Revives: ${inteiro(e.revives?.qtd)}`),
     c.reabLigado ? el('span', {}, '· reabastecer ligado') : null,
   ) : null;
-  const relogios = c.relogios?.length ? el('p', { class: 'relogios' }, ...c.relogios.slice(0, 3).map((r) => el('span', { class: r.pronto || r.livre ? 'pronto' : null, texto: textoDoRelogio(r) }))) : null;
+  const relogios = c.relogios?.length ? el('p', { class: 'relogios' }, ...c.relogios.slice(0, 3).map((r) => el('span', { class: r.pronto || r.livre ? 'pronto' : null }, ...textoDoRelogio(r)))) : null;
   const detalhes = [`online ${duracao(c.msOnline)}`, `${c.quedas} queda${c.quedas === 1 ? '' : 's'}`];
   if (c.semAbatesMin >= 10) detalhes.push(`sem abates há ${c.semAbatesMin} min`);
   if (c.motivo && c.status !== 'online') detalhes.push(c.motivo);
   const pct = Number.isFinite(c.nivelPct) ? Math.round(c.nivelPct * 100) : null;
   return el('li', { 'data-nick': c.nick },
-    el('div', { class: 'conta-topo' }, el('span', { class: 'conta-nick', texto: c.nick }), el('span', { class: `conta-status ${classeDoStatus(c.status)}`, texto: noJogo === c.nick ? 'tela do jogo aberta' : c.rotulo })),
+    el('div', { class: 'conta-topo' }, el('span', { class: 'conta-nick', translate: 'no', texto: c.nick }), el('span', { class: `conta-status ${classeDoStatus(c.status)}`, texto: noJogo === c.nick ? 'tela do jogo aberta' : c.rotulo })),
     c.nivel != null ? el('p', { class: 'conta-linha' }, ...linhaNivel) : null,
     pct != null ? el('div', { class: 'barra', title: `${pct}% do nível` }, el('span', { 'data-pct': pct })) : null,
-    ondeEsta ? el('p', { class: 'conta-linha', texto: ondeEsta }) : null,
+    ondeEsta ? el('p', { class: 'conta-linha' }, ...ondeEsta) : null,
     c.status === 'online' || r ? numeros : null,
     estoque,
     relogios,
-    el('p', { class: 'conta-linha', texto: detalhes.join(' · ') }),
+    el('p', { class: 'conta-linha' }, ...comPontos(detalhes)),
     el('div', { class: 'botoes' },
       ligada ? botao('Pausar', () => pausar(c.nick)) : botao('Conectar', () => retomar(c.nick), { disabled: SEM_RETOMAR.includes(c.status) || noJogo === c.nick }),
       botao('Trocar hunt', () => abrirTrocaDeHunt(c.nick), { disabled: c.status !== 'online' }),
@@ -157,7 +164,7 @@ function desenharContas() {
   $('adicionar').disabled = cartoes.length >= LIMITE;
   const online = cartoes.filter((c) => c.status === 'online').length;
   const ouroH = cartoes.reduce((s, c) => s + (c.ritmo?.ouroH ?? 0), 0);
-  $('resumo-topo').textContent = cartoes.length ? `${online} de ${cartoes.length} online${ouroH ? ` · ${curto(ouroH)} de ouro/h somando` : ''}` : 'Nenhuma conta';
+  $('resumo-topo').replaceChildren(...(cartoes.length ? comPontos([`${online} de ${cartoes.length} online`, ouroH ? `${curto(ouroH)} de ouro/h somando` : null]) : ['Nenhuma conta']));
   if (abaAtual !== 'contas') return;
   $('contas').replaceChildren(...cartoes.map(cartaoDaConta));
   // A CSP não deixa style= no HTML: a largura da barra vai pelo CSSOM.
@@ -169,7 +176,7 @@ async function atualizarServico() {
   const contas = ctl.cartoes();
   const ligadas = contas.filter((c) => LIGADAS.has(c.status));
   const online = contas.filter((c) => c.status === 'online').length;
-  const texto = ligadas.length || noJogo ? `${online} de ${contas.length} conta${contas.length === 1 ? '' : 's'} online` : null;
+  const texto = ligadas.length || noJogo ? tr(`${online} de ${contas.length} conta${contas.length === 1 ? '' : 's'} online`) : null;
   if (texto === textoDoServico) return;
   textoDoServico = texto;
   try { await android.servico(!!texto, texto ?? ''); } catch (erro) { anotar(`Serviço em primeiro plano: ${erro.message}`); }
@@ -177,7 +184,7 @@ async function atualizarServico() {
 
 async function ligarServico() {
   textoDoServico = null;
-  await android.servico(true, 'Conectando…').catch(() => {});
+  await android.servico(true, tr('Conectando…')).catch(() => {});
 }
 
 async function pausar(nick) {
@@ -194,7 +201,7 @@ async function retomar(nick) {
 }
 
 async function remover(nick) {
-  if (!confirm(`Tirar ${nick} do app? A conta no jogo não muda; para voltar, é só entrar de novo.`)) return;
+  if (!confirmar(`Tirar ${nick} do app? A conta no jogo não muda; para voltar, é só entrar de novo.`)) return;
   ctl.remover(nick);
   dados.delete(nick);
   await cofre.apagarConta(nick).catch((erro) => anotar(`Cofre: ${erro.message}`));
@@ -265,10 +272,11 @@ function falta(ms) {
   return h < 48 ? `${h} h ${String(min % 60).padStart(2, '0')}` : `${Math.round(h / 24)} dias`;
 }
 
+// Em pedaços, cada um no seu nó de texto, para a tradução achar cada frase.
 function textoDoRelogio(r) {
-  if (r.pronto) return `${r.nome}: pronto`;
-  if (r.livre) return `${r.grupo ? `${r.grupo}: ` : ''}${r.nome}`;
-  return `${r.nome}${r.ate ? ` em ${falta(r.ate - Date.now())}` : ''}`;
+  if (r.pronto) return [r.nome, ': ', 'pronto'];
+  if (r.livre) return r.grupo ? [r.grupo, ': ', r.nome] : [r.nome];
+  return r.ate ? [r.nome, ' em ', falta(r.ate - Date.now())] : [r.nome];
 }
 
 function desenharJogo() {
@@ -280,23 +288,23 @@ function desenharJogo() {
     if (!q.temEstado) linhas.push(el('p', { class: 'jogo-linha discreto', texto: 'Esperando a conta conectar.' }));
     const p = q.passe;
     if (p) {
-      const premio = p.hoje?.free?.length ? ` · hoje: ${p.hoje.free.join(', ')}` : '';
+      const premio = p.hoje?.free?.length ? [' · ', 'hoje:', ' ', fixo(p.hoje.free.join(', '))] : [];
       linhas.push(el('p', { class: `jogo-linha${!p.jaPegouHoje && p.nivelOk !== false ? ' atencao' : ''}` }, el('strong', { texto: 'Passe: ' }),
-        p.nivelOk === false ? 'libera no nível 10' : `Dia ${p.degrau}${p.jaPegouHoje ? ' resgatado' : ' para resgatar'}${premio}${p.premium ? ' · Premium ativo' : ''}`));
+        ...(p.nivelOk === false ? ['libera no nível 10'] : [`Dia ${p.degrau}`, ' ', p.jaPegouHoje ? 'resgatado' : 'para resgatar', ...premio, ...(p.premium ? [' · ', 'Premium ativo'] : [])])));
     }
-    if (q.torre) linhas.push(el('p', { class: 'jogo-linha' }, el('strong', { texto: 'Torre: ' }), `${q.torre.nome.replace(/^Torre: /, '')}${q.torre.detalhe ? ` · ${q.torre.detalhe}` : ''}`));
+    if (q.torre) linhas.push(el('p', { class: 'jogo-linha' }, el('strong', { texto: 'Torre: ' }), ...comPontos([q.torre.nome.replace(/^Torre: /, ''), q.torre.detalhe])));
     if (q.temGuild && q.guerra) {
       const g = q.guerra;
       const partes = [g.inscrita ? 'inscrita' : 'não inscrita', g.posicao ? `posição ${g.posicao}` : null, g.proximaEm ? `próxima em ${falta(g.proximaEm - Date.now())}` : null];
-      linhas.push(el('p', { class: 'jogo-linha' }, el('strong', { texto: 'Guerra de Guilds: ' }), partes.filter(Boolean).join(' · ')));
+      linhas.push(el('p', { class: 'jogo-linha' }, el('strong', { texto: 'Guerra de Guilds: ' }), ...comPontos(partes)));
     }
     const v = q.voto;
     if (v && v.estado !== 'lendo' && v.estado !== 'desligado') {
-      linhas.push(el('p', { class: `jogo-linha${v.estado === 'pronto' ? ' atencao' : ''}` }, el('strong', { texto: 'Voto do IdleHub: ' }), v.estado === 'pronto' ? 'liberado (vote pelo navegador)' : `de novo em ${falta(v.faltaMs)}`));
+      linhas.push(el('p', { class: `jogo-linha${v.estado === 'pronto' ? ' atencao' : ''}` }, el('strong', { texto: 'Voto do IdleHub: ' }), ...(v.estado === 'pronto' ? ['liberado (vote pelo navegador)'] : ['de novo em', ' ', falta(v.faltaMs)])));
     }
     if (q.termosPendentes) linhas.push(el('p', { class: 'jogo-linha atencao', texto: 'Termos de Uso novos: aceite em Ver o jogo.' }));
-    if (q.relogios.length) linhas.push(el('p', { class: 'relogios' }, ...q.relogios.slice(0, 6).map((r) => el('span', { class: r.pronto || r.livre ? 'pronto' : null, texto: textoDoRelogio(r) }))));
-    return el('li', {}, el('div', { class: 'conta-topo' }, el('span', { class: 'conta-nick', texto: q.nick }), el('span', { class: `conta-status ${q.online ? 'online' : 'atencao'}`, texto: q.online ? 'online' : 'fora' })), ...linhas);
+    if (q.relogios.length) linhas.push(el('p', { class: 'relogios' }, ...q.relogios.slice(0, 6).map((r) => el('span', { class: r.pronto || r.livre ? 'pronto' : null }, ...textoDoRelogio(r)))));
+    return el('li', {}, el('div', { class: 'conta-topo' }, el('span', { class: 'conta-nick', translate: 'no', texto: q.nick }), el('span', { class: `conta-status ${q.online ? 'online' : 'atencao'}`, texto: q.online ? 'online' : 'fora' })), ...linhas);
   }));
   desenharLives();
   desenharGaleria();
@@ -315,14 +323,15 @@ function desenharLives() {
     sel.value = l.canal;
     const qual = el('select', { onchange: async (ev) => { await ctl.lives.mudar({ lugar: l.indice, qualidade: ev.target.value }); desenharLives(); } }, ...['160p', '360p', '480p'].map((q) => el('option', { value: q, texto: q })));
     qual.value = l.qualidade;
-    const situacao = !r.ligado ? 'desligado' : l.canal === 'off' ? 'lugar desligado'
-      : l.espera ? `${l.espera.canal} abre em instantes`
+    const situacao = [!r.ligado ? 'desligado' : l.canal === 'off' ? 'lugar desligado'
+      : l.espera ? [fixo(l.espera.canal), ' ', 'abre em instantes']
         : l.problema ? l.problema
-          : [l.saldo != null ? `saldo ${inteiro(l.saldo)}` : null, l.ganho ? `+${inteiro(l.ganho)} nesta abertura` : null, l.baus ? `${l.baus} baú${l.baus === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || 'sem live oficial livre agora';
+          : comPontos([l.saldo != null ? `saldo ${inteiro(l.saldo)}` : null, l.ganho ? `+${inteiro(l.ganho)} nesta abertura` : null, l.baus ? `${l.baus} baú${l.baus === 1 ? '' : 's'}` : null])].flat();
+    if (!situacao.length) situacao.push('sem live oficial livre agora');
     return el('li', {},
-      el('div', { class: 'regra-topo' }, el('strong', { texto: `${nomes[l.plataforma]} ${n}` }), el('span', { class: 'discreto', texto: l.tocando ? `tocando ${l.tocando}` : '' })),
+      el('div', { class: 'regra-topo' }, el('strong', { translate: 'no', texto: `${nomes[l.plataforma]} ${n}` }), el('span', { class: 'discreto' }, ...(l.tocando ? ['tocando', ' ', fixo(l.tocando)] : []))),
       el('div', { class: 'regra-campos' }, el('label', {}, 'Live', sel), el('label', {}, 'Qualidade', qual)),
-      el('p', { class: 'discreto', texto: situacao }),
+      el('p', { class: 'discreto' }, ...situacao),
     );
   }));
 }
@@ -338,10 +347,14 @@ function desenharGaleria() {
   selC.value = nicks.includes(c0) ? c0 : '';
   selT.value = TIPOS_GALERIA[t0] ? t0 : '';
   const r = ctl.listaDaGaleria({ nick: selC.value || null, tipo: selT.value || null });
-  $('galeria-contagem').textContent = Object.entries(TIPOS_GALERIA).map(([k, v]) => `${v}: ${inteiro(r.contagem[k])}`).join(' · ');
-  $('galeria-lista').replaceChildren(...(r.itens.length ? r.itens.slice(0, 100).map((x) => el('li', {
-    texto: `${new Date(x.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.nick} · ${x.tipo === 'drop' ? `${x.qtd > 1 ? `${x.qtd}× ` : ''}${x.nome}${x.de ? ` de ${x.de}` : ''}` : `${x.nome}${x.nivel ? ` nv ${x.nivel}` : ''}${x.tipo === 'ovo' ? ' (ovo)' : ''}`}${x.hunt ? ` · ${x.hunt}` : ''}`,
-  })) : [el('li', { class: 'discreto', texto: 'Nada ainda. Os shiny e drops raros aparecem aqui quando acontecem.' })]));
+  $('galeria-contagem').replaceChildren(...comPontos(Object.entries(TIPOS_GALERIA).map(([k, v]) => el('span', {}, v, `: ${inteiro(r.contagem[k])}`))));
+  $('galeria-lista').replaceChildren(...(r.itens.length ? r.itens.slice(0, 100).map((x) => el('li', {},
+    new Date(x.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), ' · ', fixo(x.nick), ' · ',
+    ...(x.tipo === 'drop'
+      ? [x.qtd > 1 ? `${x.qtd}× ` : '', fixo(x.nome), ...(x.de ? [' ', 'de', ' ', fixo(x.de)] : [])]
+      : [fixo(x.nome), x.nivel ? ` nv ${x.nivel}` : '', x.tipo === 'ovo' ? ' (ovo)' : '']),
+    ...(x.hunt ? [' · ', fixo(x.hunt)] : []),
+  )) : [el('li', { class: 'discreto', texto: 'Nada ainda. Os shiny e drops raros aparecem aqui quando acontecem.' })]));
 }
 
 // ---------- mercado, compras, loja, finanças e precificar ----------
@@ -369,16 +382,16 @@ function desenharMercado() {
   $('mercado-catalogo').replaceChildren(...e.catalogo.map((x) => el('option', { value: x.nome })));
   $('mercado-observados').replaceChildren(...(e.observados.length ? e.observados.map((o) => {
     const l = o.linha;
-    const precos = l ? [`ouro ${l.minGold != null ? inteiro(l.minGold) : '—'}`, `gemas ${l.minOrb != null ? inteiro(l.minOrb) : '—'}`, `${inteiro(l.anuncios)} anúncios`].join(' · ') : 'sem leitura ainda';
-    const alvos = [o.alvoGold != null ? `ouro até ${inteiro(o.alvoGold)}` : null, o.alvoOrb != null ? `gemas até ${inteiro(o.alvoOrb)}` : null].filter(Boolean).join(' · ');
+    const precos = l ? [`ouro ${l.minGold != null ? inteiro(l.minGold) : '—'}`, `gemas ${l.minOrb != null ? inteiro(l.minOrb) : '—'}`, `${inteiro(l.anuncios)} anúncios`] : ['sem leitura ainda'];
+    const alvos = [o.alvoGold != null ? `ouro até ${inteiro(o.alvoGold)}` : null, o.alvoOrb != null ? `gemas até ${inteiro(o.alvoOrb)}` : null].filter(Boolean);
     return el('li', {},
-      el('div', { class: 'obs-topo' }, el('strong', { texto: o.nome }), botao('Tirar', () => tirarObservado(o.itemId), { class: 'discreto-btn' })),
-      el('p', { class: `obs-preco${o.abaixo ? ' abaixo' : ''}`, texto: `${precos}${alvos ? ` · aviso: ${alvos}` : ''}${o.abaixo ? ' · abaixo do seu alvo' : ''}` }),
+      el('div', { class: 'obs-topo' }, el('strong', { translate: 'no', texto: o.nome }), botao('Tirar', () => tirarObservado(o.itemId), { class: 'discreto-btn' })),
+      el('p', { class: `obs-preco${o.abaixo ? ' abaixo' : ''}` }, ...comPontos([...precos, alvos.length ? 'aviso:' : null]), ...(alvos.length ? [' ', ...comPontos(alvos)] : []), ...(o.abaixo ? [' · ', 'abaixo do seu alvo'] : [])),
       el('div', { class: 'botoes' }, botao('Comprar', () => prepararCompra(o.nome))),
     );
   }) : [el('li', { class: 'discreto', texto: 'Nenhum item observado.' })]));
   $('mercado-ofertas').replaceChildren(...(e.avaliados.length ? e.avaliados.slice(0, 10).map((o) => el('li', {},
-    `${o.nome}: ${inteiro(o.min)} ${o.nomeMoeda} (média ${inteiro(o.media)}, ${o.veredito?.nome ?? ''}${o.lucroUn > 0 ? `, revenda +${inteiro(o.lucroUn)}/un` : ''}) `,
+    fixo(o.nome), ': ', `${inteiro(o.min)} ${o.nomeMoeda}`, ' (', `média ${inteiro(o.media)}`, ', ', o.veredito?.nome ?? '', ...(o.lucroUn > 0 ? [', ', `revenda +${inteiro(o.lucroUn)}/un`] : []), ') ',
     botao('Comprar', () => prepararCompra(o.nome, o.moeda)),
   )) : [el('li', { class: 'discreto', texto: e.lidoEm ? 'Nenhuma oferta abaixo da média agora.' : 'Leia os preços para ver as ofertas.' })]));
   for (const sel of ['compra-conta', 'loja-conta', 'fin-conta']) preencherContas($(sel), { todas: sel === 'fin-conta' });
@@ -441,14 +454,14 @@ async function cotar() {
   if (c.daCasa?.length) partes.push(`inclui anúncio de conta sua (${c.daCasa.join(', ')})`);
   if (c.preso) partes.push('item que fica preso na conta (não dá para anunciar de novo)');
   partes.push('o preço vale por 1 min');
-  $('compra-cotacao').textContent = partes.join(' · ');
+  $('compra-cotacao').replaceChildren(...comPontos(partes));
   $('compra-confirmar').hidden = false;
 }
 
 function confirmarCompra() {
   if (!cotacaoAtual) return;
   const c = cotacaoAtual;
-  if (!confirm(`Comprar ${inteiro(c.qtd)}× ${c.nome} por até ${inteiro(c.total)} ${moedaTexto(c.moeda)} na conta ${c.nick}?`)) return;
+  if (!confirmar(`Comprar ${inteiro(c.qtd)}× ${c.nome} por até ${inteiro(c.total)} ${moedaTexto(c.moeda)} na conta ${c.nick}?`)) return;
   const r = ctl.mercado.comprarLote(c.nick, c.seq);
   cotacaoAtual = null;
   $('compra-confirmar').hidden = true;
@@ -478,7 +491,7 @@ function comprarNaLoja() {
   const qtd = lerNumero($('loja-qtd').value);
   const nome = $('loja-item').selectedOptions[0]?.textContent.split(' — ')[0] ?? 'item';
   if (!nick || !kind) return;
-  if (!confirm(`Comprar ${inteiro(qtd)} ${nome} na loja de ouro para ${nick}?`)) return;
+  if (!confirmar(`Comprar ${inteiro(qtd)} ${nome} na loja de ouro para ${nick}?`)) return;
   const r = ctl.mercado.comprarNaLoja(nick, { kind, id: Number(id), qtd });
   avisar(r.ok ? `Compra na loja enviada: ${inteiro(qtd)} ${nome} por ${inteiro(r.custo)} de ouro.` : `Não comprou: ${r.motivo}.`, 6000);
 }
@@ -487,10 +500,10 @@ function desenharFinancas() {
   const ex = ctl.mercado.extrato($('fin-conta').value || null, Number($('fin-dias').value));
   const nomes = { ouro: 'Ouro', gemas: 'Gemas', diamantes: 'Diamantes' };
   $('fin-moedas').replaceChildren(...Object.entries(ex.porMoeda).map(([m, v]) => el('div', {}, el('dt', { texto: `${nomes[m] ?? m} (saldo)` }), el('dd', { texto: `${v.saldo >= 0 ? '+' : ''}${curto(v.saldo)}` }))));
-  $('fin-categorias').replaceChildren(...(ex.porCategoria.length ? ex.porCategoria.map((c) => el('li', { texto: `${c.nome}: ${c.total >= 0 ? '+' : ''}${inteiro(c.total)} ${c.moeda} (${c.n})` })) : [el('li', { class: 'discreto', texto: 'Nada no período. Vendas, compras e diamantes entram aqui quando o app vê.' })]));
-  $('fin-lancamentos').replaceChildren(...ex.lancamentos.slice(0, 30).map((l) => el('li', {
-    texto: `${new Date(l.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${l.nick} · ${l.desc} · ${l.valor >= 0 ? '+' : ''}${inteiro(l.valor)} ${l.moeda}`,
-  })));
+  $('fin-categorias').replaceChildren(...(ex.porCategoria.length ? ex.porCategoria.map((c) => el('li', {}, c.nome, `: ${c.total >= 0 ? '+' : ''}${inteiro(c.total)} `, c.moeda, ` (${c.n})`)) : [el('li', { class: 'discreto', texto: 'Nada no período. Vendas, compras e diamantes entram aqui quando o app vê.' })]));
+  $('fin-lancamentos').replaceChildren(...ex.lancamentos.slice(0, 30).map((l) => el('li', {},
+    new Date(l.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), ' · ', fixo(l.nick), ' · ', l.desc, ' · ', `${l.valor >= 0 ? '+' : ''}${inteiro(l.valor)} `, l.moeda,
+  )));
 }
 
 function calcularPreco() {
@@ -513,7 +526,7 @@ function calcularPreco() {
 function abrirTrocaDeHunt(nick) {
   const hunts = ctl.huntsDaConta(nick).filter((h) => h.liberada).reverse();
   const d = $('dialogo-hunt');
-  $('dialogo-hunt-titulo').textContent = `Trocar hunt · ${nick}`;
+  $('dialogo-hunt-titulo').replaceChildren('Trocar hunt', ' · ', fixo(nick));
   $('dialogo-hunt-lista').replaceChildren(...(hunts.length
     ? hunts.map((h) => el('li', {}, el('button', { type: 'button', 'aria-current': h.atual ? 'true' : null, onclick: () => { d.close(); irPara(nick, h.slug, h.nome); } },
       el('span', { texto: h.nome }), el('span', { class: 'discreto', texto: h.atual ? 'aqui' : `nv ${inteiro(h.nivel)}` }))))
@@ -560,7 +573,7 @@ async function calcularCacar() {
   $('cacar-lista').replaceChildren(...linhas.map((l, i) => {
     const atual = r.atual?.slug === l.slug;
     return el('li', { class: atual ? 'atual' : null },
-      el('span', { class: 'hunt-nome', texto: `${atual && i >= r.linhas.length ? '' : `${i + 1}. `}${l.nome}` }),
+      el('span', { class: 'hunt-nome', translate: 'no', texto: `${atual && i >= r.linhas.length ? '' : `${i + 1}. `}${l.nome}` }),
       el('span', { class: 'hunt-num' },
         'XP/h ', el('strong', { texto: curto(l.xpH) }), ' · Ouro/h ', el('strong', { texto: curto(l.ouroH) }),
         campo === 'shinyH' ? [' · Shiny/h ', el('strong', { texto: (Number(l.shinyH) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) })] : null,
@@ -595,16 +608,17 @@ function desenharReab() {
   const sit = [`Gasto hoje nesta conta: ${curto(e.gastoHoje)} de ouro`, `ouro na conta: ${curto(e.ouro)}`];
   if (e.projecao) sit.push(`no ritmo de agora: ${curto(e.projecao.porDia)}/dia${e.projecao.passa ? ' (passa do limite)' : ''}`);
   if (e.avisos.length) sit.push(e.avisos.join('; '));
-  $('reab-situacao').textContent = sit.join(' · ');
-  $('reab-historico').replaceChildren(...e.historico.slice(0, 6).map((h) => el('li', {
-    texto: `${new Date(h.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${inteiro(h.qtd)} ${h.nome} · ${curto(h.custo)} de ouro · ${h.confirmado === true ? 'confirmada' : h.confirmado === false ? 'não apareceu no estoque' : 'conferindo'}`,
-  })));
+  $('reab-situacao').replaceChildren(...comPontos(sit));
+  $('reab-historico').replaceChildren(...e.historico.slice(0, 6).map((h) => el('li', {},
+    new Date(h.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), ' · ', `${inteiro(h.qtd)} `, fixo(h.nome), ' · ',
+    `${curto(h.custo)} de ouro`, ' · ', h.confirmado === true ? 'confirmada' : h.confirmado === false ? 'não apareceu no estoque' : 'conferindo',
+  )));
 }
 
 function desenharRegras(e) {
   $('reab-regras').replaceChildren(...reabRegras.map((r, i) => el('li', {},
     el('div', { class: 'regra-topo' },
-      el('label', { class: 'linha alternar' }, el('input', { type: 'checkbox', checked: r.ligado, onchange: (ev) => { reabRegras[i].ligado = ev.target.checked; } }), `${r.nome}${r.estoque != null && e?.online ? ` · tem ${inteiro(r.estoque)}` : ''}`),
+      el('label', { class: 'linha alternar' }, el('input', { type: 'checkbox', checked: r.ligado, onchange: (ev) => { reabRegras[i].ligado = ev.target.checked; } }), fixo(r.nome), r.estoque != null && e?.online ? [' · ', `tem ${inteiro(r.estoque)}`] : null),
       botao('Tirar', () => { reabRegras.splice(i, 1); desenharRegras(e); }, { class: 'discreto-btn' }),
     ),
     el('div', { class: 'regra-campos' },
@@ -723,17 +737,17 @@ function desenharMedicao() {
   );
   const quedas = Object.entries(r.quedas).map(([n, q]) => `${n} ${q}`).join(', ');
   const partes = [
-    `${r.medindo ? 'Medindo há' : 'Mediu'} ${duracao(r.horas * 3_600_000)}`,
-    `bateria ${dec(r.bateria.inicio, 0)}% → ${dec(r.bateria.agora, 0)}% (${dec(r.bateria.horasFora)} h fora da tomada${r.bateria.carregou ? '; carregou no meio' : ''})`,
+    el('span', {}, r.medindo ? 'Medindo há' : 'Mediu', ' ', duracao(r.horas * 3_600_000)),
+    el('span', {}, `bateria ${dec(r.bateria.inicio, 0)}% → ${dec(r.bateria.agora, 0)}%`, ' (', `${dec(r.bateria.horasFora)} h fora da tomada`, r.bateria.carregou ? ['; ', 'carregou no meio'] : null, ')'),
     `dados ${dec(r.dados.totalMB)} MB (4G ${dec(r.dados.celularMB)} MB, Wi-Fi ${dec(r.dados.wifiMB)} MB)`,
-    quedas ? `quedas no período: ${quedas}` : null,
+    quedas ? el('span', {}, 'quedas no período:', ' ', fixo(quedas)) : null,
   ];
   if (r.bateria.porHora == null) partes.push('o número por hora aparece com 30 min fora da tomada');
-  $('medicao-detalhe').textContent = partes.filter(Boolean).join(' · ');
+  $('medicao-detalhe').replaceChildren(...comPontos(partes));
 }
 
 async function comecarMedicao() {
-  if (medidor.resumo()?.medindo === false && !confirm('Apagar a medição anterior e começar outra?')) return;
+  if (medidor.resumo()?.medindo === false && !confirmar('Apagar a medição anterior e começar outra?')) return;
   await medidor.comecar(await amostra());
   anotar('Medição de bateria e dados começou');
   desenharMedicao();
@@ -787,12 +801,14 @@ function ligarTela() {
   $('avisos-ligado').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ avisosLigado: ev.target.checked }); desenharAvisos(); });
   $('volta-hunt').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ voltaHunt: ev.target.checked }); });
   $('backup-exportar').addEventListener('click', exportar);
+  $('idioma').value = globalThis.I18N?.idioma ?? 'pt';
+  $('idioma').addEventListener('change', (ev) => { globalThis.I18N?.mudar(ev.target.value); });
   $('medicao-comecar').addEventListener('click', comecarMedicao);
   $('passe-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ passe: ev.target.checked }); anotar(`Resgate do Passe ${ev.target.checked ? 'ligado' : 'desligado'}`); });
   $('chocadeira-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ chocadeira: ev.target.checked }); anotar(`Chocadeira automática ${ev.target.checked ? 'ligada' : 'desligada'}`); });
   $('galeria-conta').addEventListener('change', desenharGaleria);
   $('lives-ligado').addEventListener('change', async (ev) => {
-    if (ev.target.checked && !confirm('Ligar as lives? Cada live tocando gasta dados e bateria (no 4G, prefira 1 lugar e 160p).')) { ev.target.checked = false; return; }
+    if (ev.target.checked && !confirmar('Ligar as lives? Cada live tocando gasta dados e bateria (no 4G, prefira 1 lugar e 160p).')) { ev.target.checked = false; return; }
     await ctl.lives.mudar({ ligado: ev.target.checked });
     desenharLives();
   });
@@ -806,7 +822,7 @@ function ligarTela() {
   $('compra-cotar').addEventListener('click', cotar);
   $('compra-confirmar').addEventListener('click', confirmarCompra);
   $('compra-gemas').addEventListener('change', async (ev) => {
-    if (ev.target.checked && !confirm('Liberar compras em Gemas? Cada compra continua precisando do seu toque em Confirmar.')) { ev.target.checked = false; return; }
+    if (ev.target.checked && !confirmar('Liberar compras em Gemas? Cada compra continua precisando do seu toque em Confirmar.')) { ev.target.checked = false; return; }
     await ctl.mercado.ligarGemas(ev.target.checked);
     desenharMercado();
   });
@@ -841,8 +857,8 @@ async function iniciar() {
   ctl.on('galeria', () => { if (abaAtual === 'jogo') desenharGaleria(); });
   ctl.on('mercado', () => { if (abaAtual === 'mercado') desenharMercado(); });
   ctl.on('aviso', (a) => {
-    if (document.hidden) android.notificar(a).catch((erro) => anotar(`Aviso no celular: ${erro.message}`));
-    else avisar(`${a.titulo}${a.texto ? ` — ${a.texto}` : ''}`, 12_000);
+    if (document.hidden) android.notificar({ ...a, titulo: tr(a.titulo), texto: tr(a.texto ?? '') }).catch((erro) => anotar(`Aviso no celular: ${erro.message}`));
+    else avisar(`${tr(a.titulo)}${a.texto ? ` — ${tr(a.texto)}` : ''}`, 12_000);
   });
   ctl.on('token', async ({ nick, token }) => {
     const c = dados.get(nick);
