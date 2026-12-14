@@ -73,6 +73,19 @@
     ['o jogo recusou: {*}', 'the game refused: {*}', 'el juego rechazó: {*}'],
     ['o jogo não trocou (pode estar no meio de uma luta); tente de novo em alguns segundos', 'the game did not change (it may be in the middle of a fight); try again in a few seconds', 'el juego no cambió (puede estar en medio de una pelea); inténtalo de nuevo en unos segundos'],
 
+    ['Resumo das contas', 'Accounts summary', 'Resumen de las cuentas'],
+    ['Online', 'Online', 'En línea'],
+    ['Ouro/h somado', 'Gold/h total', 'Oro/h total'],
+    ['Precisa de você', 'Needs you', 'Te necesita'],
+    ['reabastecer ligado', 'restock on', 'reabastecer activado'],
+    ['Leitura do mercado', 'Market reading', 'Lectura del mercado'],
+    ['Preços lidos às', 'Prices read at', 'Precios leídos a las'],
+    ['Abaixo da média', 'Below average', 'Por debajo de la media'],
+    ['{n} oferta', '{n} offer', '{n} oferta'],
+    ['{n} ofertas', '{n} offers', '{n} ofertas'],
+    ['Tema', 'Theme', 'Tema'],
+    ['PokeIdle', 'PokeIdle', 'PokeIdle'],
+
     // Jogo: passe, torre, guerra, voto, relógios
     ['Só leitura, como no hub do PC: o app nunca entra na Torre, não aceita Termos e não gasta diamantes.',
       'Read-only, like the PC hub: the app never enters the Tower, does not accept Terms and does not spend diamonds.',

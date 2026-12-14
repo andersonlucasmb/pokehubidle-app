@@ -5,3 +5,4 @@ android/gradlew text eol=lf
 *.jar binary
 *.png binary
 *.jks binary
+*.woff2 binary

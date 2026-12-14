@@ -229,7 +229,7 @@ ipcMain.handle('pokehub', async (ev, nome, args) => {
 
 // ---------- janela ----------
 
-const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
 app.whenReady().then(() => {
   if (!existsSync(join(WWW, 'index.html'))) {
@@ -246,7 +246,8 @@ app.whenReady().then(() => {
     } catch { return new Response('não achei', { status: 404 }); }
   });
   janela = new BrowserWindow({
-    width: 460, height: 900, minWidth: 360, title: 'PokeHubIdle', autoHideMenuBar: true, backgroundColor: '#111716',
+    width: 460, height: 900, minWidth: 360, title: 'PokeHubIdle', autoHideMenuBar: true, backgroundColor: '#22348f',
+    icon: join(RAIZ, 'desktop', 'icone.png'),
     webPreferences: { preload: join(RAIZ, 'desktop', 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

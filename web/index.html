@@ -5,12 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; connect-src 'self'; img-src 'self' data: https:; style-src 'self'">
   <title>PokeHubIdle</title>
+  <link rel="stylesheet" href="tema.css">
   <link rel="stylesheet" href="estilo.css">
+  <script src="tema.js"></script>
 </head>
 <body>
   <header class="topo">
+    <img class="marca" src="emblema.svg" alt="" width="32" height="26">
     <h1>PokeHubIdle</h1>
-    <p id="resumo-topo" class="discreto">Carregando…</p>
+    <p id="resumo-topo">Carregando…</p>
   </header>
   <p id="aviso" class="aviso" role="status" hidden></p>
 
@@ -20,8 +23,10 @@
         <h2 id="t-contas">Contas</h2>
         <span id="contagem" class="discreto"></span>
       </div>
+      <dl id="contas-visor" class="visor" aria-label="Resumo das contas" hidden></dl>
+      <ul id="contas-atencao" class="alertas" aria-label="Precisa de você"></ul>
       <ul id="contas" class="contas"></ul>
-      <p id="sem-contas" class="discreto" hidden>Nenhuma conta ainda. Feche o hub do PC antes de entrar: cada conta aceita uma conexão só.</p>
+      <p id="sem-contas" class="vazio" hidden><img src="logo.svg" alt="" width="104" height="88">Nenhuma conta ainda. Feche o hub do PC antes de entrar: cada conta aceita uma conexão só.</p>
       <button id="adicionar" type="button" class="principal">Adicionar conta</button>
     </section>
 
@@ -71,8 +76,32 @@
     <section id="aba-mercado" class="aba" aria-labelledby="t-mercado" hidden>
       <h2 id="t-mercado">Mercado</h2>
       <p class="discreto">Ler o mercado nunca compra. Compra no Mercado só sai do seu toque em Confirmar; em Gemas, só com a opção ligada; diamantes nunca.</p>
+      <dl id="mercado-visor" class="visor" aria-label="Leitura do mercado"></dl>
 
-      <details id="bloco-monitor" open>
+      <section class="painel" aria-labelledby="t-ofertas">
+        <h3 id="t-ofertas">Ofertas abaixo da média</h3>
+        <ul id="mercado-ofertas" class="ofertas"></ul>
+      </section>
+
+      <details id="bloco-comprar" open>
+        <summary>Comprar em quantidade</summary>
+        <div class="campos dois">
+          <label>Conta <select id="compra-conta"></select></label>
+          <label>Moeda <select id="compra-moeda"><option value="gold">Ouro</option><option value="orb">Gemas</option></select></label>
+        </div>
+        <div class="campos dois">
+          <label>Item <input id="compra-item" type="text" list="mercado-catalogo" placeholder="Nome do item"></label>
+          <label>Quantidade <input id="compra-qtd" type="text" inputmode="numeric" value="1"></label>
+        </div>
+        <button id="compra-cotar" type="button">Ver o preço</button>
+        <p id="compra-cotacao" class="cotacao"></p>
+        <button id="compra-confirmar" type="button" class="principal" hidden>Confirmar compra</button>
+        <label class="linha alternar"><input type="checkbox" id="compra-gemas"> Liberar compras em Gemas</label>
+        <h3>Compras feitas pelo app</h3>
+        <ol id="compra-historico" class="historico"></ol>
+      </details>
+
+      <details id="bloco-monitor">
         <summary>Preços</summary>
         <label class="linha alternar"><input type="checkbox" id="mercado-ativo"> Ler os preços sozinho</label>
         <div class="campos dois">
@@ -91,26 +120,6 @@
           <label>Avisar com gemas até <input id="mercado-alvo-gemas" type="text" inputmode="numeric"></label>
         </div>
         <button id="mercado-observar" type="button">Incluir na lista</button>
-        <h3>Ofertas abaixo da média</h3>
-        <ul id="mercado-ofertas" class="historico"></ul>
-      </details>
-
-      <details id="bloco-comprar">
-        <summary>Comprar em quantidade</summary>
-        <div class="campos dois">
-          <label>Conta <select id="compra-conta"></select></label>
-          <label>Moeda <select id="compra-moeda"><option value="gold">Ouro</option><option value="orb">Gemas</option></select></label>
-        </div>
-        <div class="campos dois">
-          <label>Item <input id="compra-item" type="text" list="mercado-catalogo" placeholder="Nome do item"></label>
-          <label>Quantidade <input id="compra-qtd" type="text" inputmode="numeric" value="1"></label>
-        </div>
-        <button id="compra-cotar" type="button">Ver o preço</button>
-        <p id="compra-cotacao" class="discreto"></p>
-        <button id="compra-confirmar" type="button" class="principal" hidden>Confirmar compra</button>
-        <label class="linha alternar"><input type="checkbox" id="compra-gemas"> Liberar compras em Gemas</label>
-        <h3>Compras feitas pelo app</h3>
-        <ol id="compra-historico" class="historico"></ol>
       </details>
 
       <details id="bloco-loja">
@@ -160,6 +169,18 @@
       <label class="linha">Idioma
         <select id="idioma" translate="no"><option value="pt">Português</option><option value="en">English</option><option value="es">Español</option></select>
       </label>
+
+      <fieldset class="temas">
+        <legend>Tema</legend>
+        <div class="temas-grade" role="radiogroup" aria-label="Tema" id="tema">
+          <button type="button" class="tema-op" role="radio" data-tema="pokeidle" aria-checked="false">PokeIdle<span class="tema-cores tc-pokeidle" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+          <button type="button" class="tema-op" role="radio" data-tema="pokeidle-escuro" aria-checked="false">PokeIdle escuro<span class="tema-cores tc-pokeidle-escuro" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+          <button type="button" class="tema-op" role="radio" data-tema="atual" aria-checked="false">Clássico<span class="tema-cores tc-atual" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
+          <button type="button" class="tema-op" role="radio" data-tema="campeonato" aria-checked="false">Campeonato<span class="tema-cores tc-campeonato" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+          <button type="button" class="tema-op" role="radio" data-tema="mistica" aria-checked="false">Mística<span class="tema-cores tc-mistica" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+          <button type="button" class="tema-op" role="radio" data-tema="pokebola" aria-checked="false">Pokébola<span class="tema-cores tc-pokebola" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+        </div>
+      </fieldset>
 
       <details id="bloco-medicao">
         <summary>Medição (bateria e dados)</summary>
@@ -216,7 +237,7 @@
         <summary>Registro</summary>
         <ol id="registro" class="registro" translate="no"></ol>
       </details>
-      <p id="versao" class="discreto rodape" translate="no"></p>
+      <p class="rodape"><img src="logo.svg" alt="" width="52" height="44"><span id="versao" translate="no"></span></p>
     </section>
 
   </main>

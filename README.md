@@ -27,6 +27,12 @@ primeira vez ele instala o necessário). Use um ou outro: cada conta aceita uma 
 hub antigo e não deixe o celular ligado nas mesmas contas ao mesmo tempo. No PC a sessão fica no cofre
 do Windows; as lives tocam em janelas escondidas, com o som da janela desligado.
 
+## Visual e temas
+
+- O visual é o do hub do PC: xadrez, madeira, visor creme, letra pixelada (Pixelify Sans) nos títulos e Atkinson Hyperlegible no texto. As duas letras vêm em `web/fontes/`, com as licenças.
+- Os seis temas do hub (PokeIdle, PokeIdle escuro, Clássico, Campeonato, Mística e Pokébola) ficam em `web/tema.css`, com as mesmas cores; a escolha fica em Ajustes > Tema.
+- A marca (emblema "Visor PH") sai de `ferramentas/marca.py`, que gera o ícone e a tela de abertura do Android, o ícone do PC e os SVG da tela.
+
 ## Comandos
 
 ```

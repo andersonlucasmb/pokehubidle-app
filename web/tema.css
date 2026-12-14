@@ -1,0 +1,214 @@
+/* Temas do PokeHubIdle: os mesmos seis do hub do PC (app/janela/tema-pokeidle.css), com as mesmas cores.
+   Cada tema é um bloco de variáveis; o estilo das telas (estilo.css) só usa as variáveis.
+   O tema escolhido fica em <html data-tema="...">; sem escolha, vale o PokeIdle. */
+@font-face { font-family: 'Atkinson'; src: url('fontes/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Atkinson'; src: url('fontes/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Pixelify'; src: url('fontes/pixelify-sans-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Pixelify'; src: url('fontes/pixelify-sans-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+
+/* ---------- PokeIdle: xadrez azul, moldura de madeira terracota, vão ameixa, texto creme ---------- */
+:root {
+  --petroleo-fundo: #2a1621;   /* fundo das janelas e colunas (vão escuro) */
+  --petroleo: #8e4232;         /* madeira: aparelho, cabeçalhos, cartões */
+  --petroleo-claro: #33202b;   /* vão: botões, campos, chips */
+  --linha: #6a4252;
+  --lcd: #f3ece0;              /* visor creme */
+  --lcd-sombra: #e7c9a8;
+  --tinta: #33202b;
+  --tinta-suave: #6f4c52;
+  --ambar: #ffd166;            /* o dourado do título do jogo */
+  --verde: #6fd08a;
+  --vermelho: #d8574a;
+  --vermelho-texto: #ff8f80;
+  --ganho-lcd: #2e6e3a;
+  --texto: #fff6ef;
+  --texto-suave: #f0d6cc;
+  --madeira-esc: #6e2f2a;      /* a faixa de cima da madeira */
+  --madeira-quente: #d27a4c;   /* o brilho de baixo da madeira */
+  --madeira-linha: #480e1e;    /* o contorno vinho */
+  --sobre-ambar: #480e1e;
+  --primario-a: #a548ba;       /* botão principal e aba escolhida (o rosa do jogo) */
+  --primario-b: #8c3aa3;
+  --sobre-primario: #fff6ef;
+  --tecla-hover: #462b39;
+  --ambar-hover: #ffdd85;
+  --linha-tabela: rgba(106, 66, 82, .75);
+  --fundo-modal: rgba(20, 4, 10, .72);
+  --grade-visor: rgba(51, 32, 43, .05);
+  --video: #1a0d14;
+  --xadrez-a: #22348f;
+  --xadrez-b: #2a40a8;
+  --titulo-fonte: 'Pixelify', monospace;
+}
+
+/* ---------- Clássico: as cores de sempre (petróleo, visor verde-claro, âmbar) com a moldura dos outros ---------- */
+:root[data-tema="atual"] {
+  --petroleo-fundo: #13252a;
+  --petroleo: #1e3b3f;
+  --petroleo-claro: #2a4c50;
+  --linha: #34595d;
+  --lcd: #e4e8cf;
+  --lcd-sombra: #cfd4b4;
+  --tinta: #26332b;
+  --tinta-suave: #5d6b55;
+  --ambar: #f0a830;
+  --verde: #6cc879;
+  --vermelho: #d9453b;
+  --vermelho-texto: #ffaba0;
+  --ganho-lcd: #2a6e33;
+  --texto: #e9efe6;
+  --texto-suave: #a8beb9;
+  --madeira-esc: #15292c;
+  --madeira-quente: #3d6a6f;
+  --madeira-linha: #0a1517;
+  --sobre-ambar: #1d1a10;
+  --primario-a: #e9efe6;
+  --primario-b: #d2dccf;
+  --sobre-primario: #13252a;
+  --tecla-hover: #34595d;
+  --ambar-hover: #f5bd57;
+  --linha-tabela: rgba(52, 89, 93, .55);
+  --fundo-modal: rgba(5, 10, 11, .72);
+  --grade-visor: rgba(38, 51, 43, .05);
+  --video: #0f1e20;
+  --xadrez-a: #0f1f22;
+  --xadrez-b: #132a2e;
+}
+
+/* ---------- PokeIdle escuro: a mesma identidade, apagada para jogar à noite ---------- */
+:root[data-tema="pokeidle-escuro"] {
+  --petroleo-fundo: #150a10;
+  --petroleo: #4a2232;
+  --petroleo-claro: #24121b;
+  --linha: #4a2c39;
+  --lcd: #22141b;
+  --lcd-sombra: #3a2430;
+  --tinta: #f1e2d6;
+  --tinta-suave: #c4a3ab;
+  --ambar: #f2c14e;
+  --verde: #5fbf7a;
+  --vermelho: #c94c40;
+  --vermelho-texto: #f08a7f;
+  --ganho-lcd: #7fd99a;
+  --texto: #f1e2d6;
+  --texto-suave: #c4a3ab;
+  --madeira-esc: #33141f;
+  --madeira-quente: #6e3343;
+  --madeira-linha: #07020a;
+  --sobre-ambar: #07020a;
+  --primario-a: #a24bb6;
+  --primario-b: #833a96;
+  --sobre-primario: #fff2ff;
+  --tecla-hover: #351b28;
+  --ambar-hover: #f6cf72;
+  --linha-tabela: rgba(74, 44, 57, .8);
+  --fundo-modal: rgba(6, 2, 4, .78);
+  --grade-visor: rgba(255, 246, 239, .025);
+  --video: #0d060a;
+  --xadrez-a: #0c1230;
+  --xadrez-b: #10183d;
+}
+
+/* ---------- Campeonato: o azul-noite e o dourado do Campeonato e do chat do jogo, com o turquesa ---------- */
+:root[data-tema="campeonato"] {
+  --petroleo-fundo: #0a141c;
+  --petroleo: #223448;
+  --petroleo-claro: #101c27;
+  --linha: #2a3442;
+  --lcd: #f0e6d2;
+  --lcd-sombra: #d8c9a6;
+  --tinta: #172331;
+  --tinta-suave: #4f5a66;
+  --ambar: #e8cd8d;
+  --verde: #5fd18b;
+  --vermelho: #d9534a;
+  --vermelho-texto: #ff8a80;
+  --ganho-lcd: #1f6b44;
+  --texto: #f0e6d2;
+  --texto-suave: #a9b4c0;
+  --madeira-esc: #0e1822;
+  --madeira-quente: #c8a24e;
+  --madeira-linha: #6a5223;
+  --sobre-ambar: #171e28;
+  --primario-a: #0ac8b9;
+  --primario-b: #07a093;
+  --sobre-primario: #041816;
+  --tecla-hover: #1a2a3a;
+  --ambar-hover: #f1dcaa;
+  --linha-tabela: rgba(42, 52, 66, .9);
+  --fundo-modal: rgba(3, 8, 12, .78);
+  --grade-visor: rgba(23, 35, 49, .05);
+  --video: #060c14;
+  --xadrez-a: #0b1620;
+  --xadrez-b: #0f1d2a;
+  --titulo-fonte: 'Pixelify', monospace;
+}
+
+/* ---------- Mística: os roxos da Arena Mística e das raridades míticas ---------- */
+:root[data-tema="mistica"] {
+  --petroleo-fundo: #12051f;
+  --petroleo: #3d1760;
+  --petroleo-claro: #1d0b30;
+  --linha: #4a2770;
+  --lcd: #efe2ff;
+  --lcd-sombra: #d6c0f2;
+  --tinta: #2a0f40;
+  --tinta-suave: #5f4478;
+  --ambar: #ffd166;
+  --verde: #6bd98a;
+  --vermelho: #e0506a;
+  --vermelho-texto: #ff8fa3;
+  --ganho-lcd: #23703c;
+  --texto: #f6eaff;
+  --texto-suave: #cdb6e3;
+  --madeira-esc: #2a0f40;
+  --madeira-quente: #8d49b8;
+  --madeira-linha: #0d0416;
+  --sobre-ambar: #2a0f40;
+  --primario-a: #ff6fbf;
+  --primario-b: #e2489c;
+  --sobre-primario: #2a0420;
+  --tecla-hover: #2a1244;
+  --ambar-hover: #ffdd85;
+  --linha-tabela: rgba(74, 39, 112, .8);
+  --fundo-modal: rgba(8, 2, 14, .78);
+  --grade-visor: rgba(42, 15, 64, .05);
+  --video: #0b0314;
+  --xadrez-a: #1b0a2e;
+  --xadrez-b: #22103a;
+}
+
+/* ---------- Pokébola: carvão, o vermelho da bola e o creme do botão do meio ---------- */
+:root[data-tema="pokebola"] {
+  --petroleo-fundo: #1c1a1d;
+  --petroleo: #922620;
+  --petroleo-claro: #262327;
+  --linha: #44393d;
+  --lcd: #f3ece0;
+  --lcd-sombra: #ddd2c0;
+  --tinta: #2a1418;
+  --tinta-suave: #5e4c4f;
+  --ambar: #ffd166;
+  --verde: #6fd08a;
+  --vermelho: #e2483a;
+  --vermelho-texto: #ff8c80;
+  --ganho-lcd: #2e6e3a;
+  --texto: #fbf6ee;
+  --texto-suave: #e6dcdc;
+  --madeira-esc: #7a1d18;
+  --madeira-quente: #e2483a;
+  --madeira-linha: #2a1418;
+  --sobre-ambar: #2a1418;
+  --primario-a: #fbf6ee;
+  --primario-b: #e6dccb;
+  --sobre-primario: #2a1418;
+  --tecla-hover: #332f34;
+  --ambar-hover: #ffdd85;
+  --linha-tabela: rgba(68, 57, 61, .9);
+  --fundo-modal: rgba(8, 6, 8, .78);
+  --grade-visor: rgba(42, 20, 24, .05);
+  --video: #110f11;
+  --xadrez-a: #232023;
+  --xadrez-b: #2a1418;
+}
+

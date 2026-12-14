@@ -112,47 +112,66 @@ function classeDoStatus(status) {
   return 'atencao';
 }
 
+// Precisa de você: caiu, está tentando voltar, foi aberta em outro lugar ou o jogo recusou.
+// Conectando (normal ao abrir) e pausada por você não pedem nada.
+const CALMAS = new Set(['online', 'conectando', 'pausada']);
+const precisaDeVoce = (c) => !CALMAS.has(c.status) && noJogo !== c.nick;
+
+// Visor creme com números na letra pixelada (o mesmo do hub).
+const visor = (itens, classe = '') => el('dl', { class: `visor ${classe}`.trim() },
+  ...itens.map(([rotulo, valor, tom]) => el('div', {}, el('dt', { texto: rotulo }), el('dd', { class: tom ?? null, texto: valor }))));
+
+const chip = (classe, ...filhos) => el('span', { class: `chip ${classe ?? ''}`.trim() }, ...filhos);
+
+function cartaoDeAlerta(c) {
+  const motivo = [c.rotulo, c.motivo && c.motivo !== c.rotulo ? c.motivo : null];
+  return el('li', { class: 'alerta', 'data-nick': c.nick },
+    el('div', { class: 'alerta-texto' },
+      el('h3', { class: 'conta-nick', translate: 'no', texto: c.nick }),
+      el('p', {}, ...comPontos(motivo))),
+    SEM_RETOMAR.includes(c.status) ? botao('Remover', () => remover(c.nick), { class: 'discreto-btn' })
+      : LIGADAS.has(c.status) ? botao('Pausar', () => pausar(c.nick))
+        : botao('Conectar', () => retomar(c.nick), { class: 'ambar' }),
+  );
+}
+
 function cartaoDaConta(c) {
   const ligada = LIGADAS.has(c.status);
-  const linhaNivel = [
+  const r = c.ritmo;
+  const e = c.estoque;
+  const pct = Number.isFinite(c.nivelPct) ? Math.round(c.nivelPct * 100) : null;
+  const pouco = (x) => (x?.horasRestantes != null && x.horasRestantes < 0.5 ? 'alerta' : null);
+  const nivel = [
     c.nivel != null ? el('span', {}, 'Treinador ', el('strong', { texto: inteiro(c.nivel) })) : null,
     c.ativo ? el('span', {}, ' · ', c.ativo.nome ? fixo(c.ativo.nome) : 'Pokémon', c.ativo.shiny ? ' ✦ ' : ' ', el('strong', { texto: c.ativo.nivel != null ? `nv ${inteiro(c.ativo.nivel)}` : '' })) : null,
   ];
-  const ondeEsta = c.noCentro ? ['No Centro Pokémon'] : c.hunt ? ['Hunt: ', fixo(c.hunt.nome)] : null;
-  const r = c.ritmo;
-  const numeros = el('dl', { class: 'numeros' },
-    el('div', {}, el('dt', { texto: 'XP/h' }), el('dd', { texto: r ? curto(r.xpTreinadorH) : '—' })),
-    el('div', {}, el('dt', { texto: 'Ouro/h' }), el('dd', { texto: r ? curto(r.ouroH) : '—' })),
-    el('div', {}, el('dt', { texto: 'Ouro' }), el('dd', { texto: curto(c.ouro) })),
-  );
-  const e = c.estoque;
-  const pouco = (x) => (x?.horasRestantes != null && x.horasRestantes < 0.5 ? 'pouco' : null);
-  const estoque = e?.temEstoque ? el('p', { class: 'estoque' },
-    el('span', { class: pouco(e.pocoes) }, e.pocaoNome ? fixo(e.pocaoNome) : 'Poções', `: ${inteiro(e.pocoes?.qtd)}${horasRestantes(e.pocoes?.horasRestantes)}`),
-    el('span', { class: pouco(e.bolas) }, e.bolaNome ? fixo(e.bolaNome) : 'Bolas', `: ${inteiro(e.bolas?.qtd)}${horasRestantes(e.bolas?.horasRestantes)}`),
-    el('span', {}, `Revives: ${inteiro(e.revives?.qtd)}`),
-    c.reabLigado ? el('span', {}, '· reabastecer ligado') : null,
-  ) : null;
-  const relogios = c.relogios?.length ? el('p', { class: 'relogios' }, ...c.relogios.slice(0, 3).map((r) => el('span', { class: r.pronto || r.livre ? 'pronto' : null }, ...textoDoRelogio(r)))) : null;
-  const detalhes = [`online ${duracao(c.msOnline)}`, `${c.quedas} queda${c.quedas === 1 ? '' : 's'}`];
-  if (c.semAbatesMin >= 10) detalhes.push(`sem abates há ${c.semAbatesMin} min`);
-  if (c.motivo && c.status !== 'online') detalhes.push(c.motivo);
-  const pct = Number.isFinite(c.nivelPct) ? Math.round(c.nivelPct * 100) : null;
-  return el('li', { 'data-nick': c.nick },
-    el('div', { class: 'conta-topo' }, el('span', { class: 'conta-nick', translate: 'no', texto: c.nick }), el('span', { class: `conta-status ${classeDoStatus(c.status)}`, texto: noJogo === c.nick ? 'tela do jogo aberta' : c.rotulo })),
-    c.nivel != null ? el('p', { class: 'conta-linha' }, ...linhaNivel) : null,
+  const onde = c.noCentro ? ['No Centro Pokémon'] : c.hunt ? ['Hunt: ', fixo(c.hunt.nome)] : null;
+  const detalhes = [c.status === 'online' ? `online ${duracao(c.msOnline)}` : null, c.quedas ? `${c.quedas} queda${c.quedas === 1 ? '' : 's'}` : null];
+  const chips = [];
+  if (e?.temEstoque) {
+    chips.push(chip(pouco(e.pocoes), e.pocaoNome ? fixo(e.pocaoNome) : 'Poções', ' ', el('b', { texto: inteiro(e.pocoes?.qtd) }), horasRestantes(e.pocoes?.horasRestantes)));
+    chips.push(chip(pouco(e.bolas), e.bolaNome ? fixo(e.bolaNome) : 'Bolas', ' ', el('b', { texto: inteiro(e.bolas?.qtd) }), horasRestantes(e.bolas?.horasRestantes)));
+    chips.push(chip(null, 'Revives', ' ', el('b', { texto: inteiro(e.revives?.qtd) })));
+  }
+  for (const x of c.relogios?.slice(0, 3) ?? []) chips.push(chip(x.pronto || x.livre ? 'pronto' : null, ...textoDoRelogio(x)));
+  if (c.reabLigado) chips.push(chip('discreto', 'reabastecer ligado'));
+  const status = noJogo === c.nick ? 'tela do jogo aberta' : c.rotulo;
+  return el('li', { 'data-nick': c.nick, class: 'cartao' },
+    el('div', { class: 'conta-topo' },
+      el('h3', { class: 'conta-nick', translate: 'no', texto: c.nick }),
+      c.nick === principal() ? el('span', { class: 'selo', texto: 'principal' }) : null,
+      el('span', { class: `conta-status ${classeDoStatus(c.status)}` }, el('i', { 'aria-hidden': 'true' }), status)),
+    c.nivel != null ? el('p', { class: 'conta-linha' }, ...nivel) : null,
     pct != null ? el('div', { class: 'barra', title: `${pct}% do nível` }, el('span', { 'data-pct': pct })) : null,
-    ondeEsta ? el('p', { class: 'conta-linha' }, ...ondeEsta) : null,
-    c.status === 'online' || r ? numeros : null,
-    estoque,
-    relogios,
-    el('p', { class: 'conta-linha' }, ...comPontos(detalhes)),
-    el('div', { class: 'botoes' },
-      ligada ? botao('Pausar', () => pausar(c.nick)) : botao('Conectar', () => retomar(c.nick), { disabled: SEM_RETOMAR.includes(c.status) || noJogo === c.nick }),
-      botao('Trocar hunt', () => abrirTrocaDeHunt(c.nick), { disabled: c.status !== 'online' }),
+    onde || c.semAbatesMin >= 10 ? el('p', { class: 'conta-linha' }, ...(onde ?? []), ...(c.semAbatesMin >= 10 ? [' · ', el('span', { class: 'texto-alerta', texto: `sem abates há ${c.semAbatesMin} min` })] : [])) : null,
+    c.status === 'online' || r ? visor([['XP/h', r ? curto(r.xpTreinadorH) : '—'], ['Ouro/h', r ? curto(r.ouroH) : '—', 'ganho'], ['Ouro', curto(c.ouro)]], 'mini') : null,
+    chips.length ? el('p', { class: 'chips' }, ...chips) : null,
+    detalhes.some(Boolean) ? el('p', { class: 'conta-linha discreto' }, ...comPontos(detalhes)) : null,
+    el('div', { class: 'botoes tres' },
+      botao('Trocar hunt', () => abrirTrocaDeHunt(c.nick), { class: 'principal', disabled: c.status !== 'online' }),
       botao('Ver o jogo', () => verJogo(c.nick), { disabled: !!noJogo || SEM_RETOMAR.includes(c.status) }),
-      botao('Remover', () => remover(c.nick), { class: 'discreto-btn' }),
-    ),
+      ligada ? botao('Pausar', () => pausar(c.nick)) : botao('Conectar', () => retomar(c.nick), { disabled: SEM_RETOMAR.includes(c.status) || noJogo === c.nick })),
+    el('div', { class: 'botoes fim' }, botao('Remover', () => remover(c.nick), { class: 'discreto-btn' })),
   );
 }
 
@@ -164,11 +183,21 @@ function desenharContas() {
   $('adicionar').disabled = cartoes.length >= LIMITE;
   const online = cartoes.filter((c) => c.status === 'online').length;
   const ouroH = cartoes.reduce((s, c) => s + (c.ritmo?.ouroH ?? 0), 0);
-  $('resumo-topo').replaceChildren(...(cartoes.length ? comPontos([`${online} de ${cartoes.length} online`, ouroH ? `${curto(ouroH)} de ouro/h somando` : null]) : ['Nenhuma conta']));
+  const alertas = cartoes.filter(precisaDeVoce);
+  $('resumo-topo').replaceChildren(...(cartoes.length ? [`${online} de ${cartoes.length} online`] : ['Nenhuma conta']));
   if (abaAtual !== 'contas') return;
-  $('contas').replaceChildren(...cartoes.map(cartaoDaConta));
+  $('contas-visor').hidden = !cartoes.length;
+  $('contas-visor').replaceChildren(...visor([
+    ['Online', `${online}/${cartoes.length}`],
+    ['Ouro/h somado', ouroH ? curto(ouroH) : '—', 'ganho'],
+    ['Precisa de você', String(alertas.length), alertas.length ? 'perda' : null],
+  ]).childNodes);
+  $('contas-atencao').replaceChildren(...alertas.map(cartaoDeAlerta));
+  // ordem: online primeiro, depois as outras calmas (conectando, pausadas)
+  const calmas = cartoes.filter((c) => !precisaDeVoce(c)).sort((a, b) => (b.status === 'online') - (a.status === 'online'));
+  $('contas').replaceChildren(...calmas.map(cartaoDaConta));
   // A CSP não deixa style= no HTML: a largura da barra vai pelo CSSOM.
-  for (const s of document.querySelectorAll('.barra span[data-pct]')) s.style.width = `${s.dataset.pct}%`;
+  for (const x of document.querySelectorAll('.barra span[data-pct]')) x.style.width = `${x.dataset.pct}%`;
 }
 
 async function atualizarServico() {
@@ -378,6 +407,8 @@ function desenharMercado() {
   const e = ctl.mercado.estado();
   $('mercado-ativo').checked = e.config.ativo;
   $('mercado-cada').value = String(e.config.aCadaMin);
+  const hm = e.lidoEm ? new Date(e.lidoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—';
+  $('mercado-visor').replaceChildren(...visor([['Preços lidos às', hm], ['Abaixo da média', e.lidoEm ? `${e.avaliados.length} oferta${e.avaliados.length === 1 ? '' : 's'}` : '—', e.avaliados.length ? 'ganho' : null]]).childNodes);
   $('mercado-lido').textContent = e.lidoEm ? `Preços lidos às ${new Date(e.lidoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (${new Date(e.lidoEm).toLocaleDateString('pt-BR')}).` : 'Os preços ainda não foram lidos.';
   $('mercado-catalogo').replaceChildren(...e.catalogo.map((x) => el('option', { value: x.nome })));
   $('mercado-observados').replaceChildren(...(e.observados.length ? e.observados.map((o) => {
@@ -390,9 +421,11 @@ function desenharMercado() {
       el('div', { class: 'botoes' }, botao('Comprar', () => prepararCompra(o.nome))),
     );
   }) : [el('li', { class: 'discreto', texto: 'Nenhum item observado.' })]));
-  $('mercado-ofertas').replaceChildren(...(e.avaliados.length ? e.avaliados.slice(0, 10).map((o) => el('li', {},
-    fixo(o.nome), ': ', `${inteiro(o.min)} ${o.nomeMoeda}`, ' (', `média ${inteiro(o.media)}`, ', ', o.veredito?.nome ?? '', ...(o.lucroUn > 0 ? [', ', `revenda +${inteiro(o.lucroUn)}/un`] : []), ') ',
-    botao('Comprar', () => prepararCompra(o.nome, o.moeda)),
+  $('mercado-ofertas').replaceChildren(...(e.avaliados.length ? e.avaliados.slice(0, 10).map((o) => el('li', { class: 'oferta' },
+    el('div', { class: 'oferta-texto' },
+      el('div', { class: 'oferta-topo' }, el('b', { translate: 'no', texto: o.nome }), o.veredito ? el('span', { class: `veredito v-${o.veredito.id}`, texto: o.veredito.nome }) : null),
+      el('p', {}, ...comPontos([`${inteiro(o.min)} ${o.nomeMoeda}`, `média ${inteiro(o.media)}`, o.lucroUn > 0 ? el('span', { class: 'ganho' }, `revenda +${inteiro(o.lucroUn)}/un`) : null]))),
+    botao('Comprar', () => prepararCompra(o.nome, o.moeda), { class: 'principal' }),
   )) : [el('li', { class: 'discreto', texto: e.lidoEm ? 'Nenhuma oferta abaixo da média agora.' : 'Leia os preços para ver as ofertas.' })]));
   for (const sel of ['compra-conta', 'loja-conta', 'fin-conta']) preencherContas($(sel), { todas: sel === 'fin-conta' });
   $('compra-gemas').checked = e.gemas;
@@ -803,6 +836,16 @@ function ligarTela() {
   $('backup-exportar').addEventListener('click', exportar);
   $('idioma').value = globalThis.I18N?.idioma ?? 'pt';
   $('idioma').addEventListener('change', (ev) => { globalThis.I18N?.mudar(ev.target.value); });
+  const marcarTema = () => {
+    for (const b of document.querySelectorAll('#tema [data-tema]')) b.setAttribute('aria-checked', String(b.dataset.tema === globalThis.TEMA?.atual));
+  };
+  marcarTema();
+  $('tema').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-tema]');
+    if (!b) return;
+    globalThis.TEMA?.mudar(b.dataset.tema);
+    marcarTema();
+  });
   $('medicao-comecar').addEventListener('click', comecarMedicao);
   $('passe-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ passe: ev.target.checked }); anotar(`Resgate do Passe ${ev.target.checked ? 'ligado' : 'desligado'}`); });
   $('chocadeira-auto').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ chocadeira: ev.target.checked }); anotar(`Chocadeira automática ${ev.target.checked ? 'ligada' : 'desligada'}`); });
