@@ -5,7 +5,8 @@
 import { VERSAO } from './versao.js';
 import { montarConfig } from './nucleo/config-padrao.js';
 import { Controle, ROTULOS_AVISO, TIPOS_DO_APP } from './nucleo/app/controle.js';
-import { android, armazem, buscar, cofre, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
+import { Medidor } from './nucleo/app/medidor.js';
+import { android, aoMudarRede, armazem, buscar, cofre, noAndroid, registrarConexao } from './adaptadores/android/plataforma.js';
 
 const $ = (id) => document.getElementById(id);
 const LIMITE = 4;
@@ -14,6 +15,7 @@ const FALHAS = new Set(['bloqueada', 'rede-banida', 'rede-cheia', 'sessao-invali
 const SEM_RETOMAR = ['banida', 'excluida', 'rede-banida', 'bloqueada'];
 
 let ctl = null;
+let medidor = null;
 const dados = new Map(); // nick -> { nick, token, dispositivo, desde } (só em memória e no cofre)
 const registro = [];
 let textoDoServico = null;
@@ -90,7 +92,7 @@ function mostrarAba(nome) {
   if (!ctl) return;
   if (nome === 'contas') desenharContas();
   if (nome === 'cacar') prepararCacar();
-  if (nome === 'ajustes') { desenharReab(); desenharAvisos(); desenharAjustes(); }
+  if (nome === 'ajustes') { desenharMedicao(); desenharReab(); desenharAvisos(); desenharAjustes(); }
   if (nome === 'registro') desenharRegistro();
 }
 
@@ -426,6 +428,62 @@ async function conferirVpn() {
   } catch { /* sem a ponte */ }
 }
 
+// ---------- medição do teste da noite ----------
+
+async function amostra() {
+  const r = await android.medicao();
+  const quedas = Object.fromEntries(ctl.cartoes().map((c) => [c.nick, c.quedas]));
+  return { em: r.em, bateria: r.bateria, carregando: !!r.carregando, bytes: Number(r.bytes) || 0, rede: r.rede, quedas };
+}
+
+async function anotarMedicao() {
+  if (!medidor?.medindo) return;
+  try { await medidor.anotar(await amostra()); } catch (erro) { anotar(`Medição: ${erro.message}`); }
+  if (abaAtual === 'ajustes') desenharMedicao();
+}
+
+function desenharMedicao() {
+  if (!medidor) return;
+  const r = medidor.resumo();
+  $('medicao-comecar').hidden = !!r?.medindo;
+  $('medicao-parar').hidden = !r?.medindo;
+  $('medicao-comecar').textContent = r ? 'Começar de novo' : 'Começar medição';
+  $('bloco-medicao').open = !!r?.medindo || $('bloco-medicao').open;
+  if (!r) {
+    $('medicao-numeros').replaceChildren();
+    $('medicao-detalhe').textContent = 'Nenhuma medição ainda.';
+    return;
+  }
+  const dec = (v, casas = 1) => (v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: casas }));
+  $('medicao-numeros').replaceChildren(
+    el('div', {}, el('dt', { texto: 'Bateria/h' }), el('dd', { texto: r.bateria.porHora == null ? '—' : `${dec(r.bateria.porHora)}%` })),
+    el('div', {}, el('dt', { texto: 'Dados/h' }), el('dd', { texto: r.dados.porHoraMB == null ? '—' : `${dec(r.dados.porHoraMB)} MB` })),
+    el('div', {}, el('dt', { texto: '4G/h' }), el('dd', { texto: r.dados.celularPorHoraMB == null ? '—' : `${dec(r.dados.celularPorHoraMB)} MB` })),
+  );
+  const quedas = Object.entries(r.quedas).map(([n, q]) => `${n} ${q}`).join(', ');
+  const partes = [
+    `${r.medindo ? 'Medindo há' : 'Mediu'} ${duracao(r.horas * 3_600_000)}`,
+    `bateria ${dec(r.bateria.inicio, 0)}% → ${dec(r.bateria.agora, 0)}% (${dec(r.bateria.horasFora)} h fora da tomada${r.bateria.carregou ? '; carregou no meio' : ''})`,
+    `dados ${dec(r.dados.totalMB)} MB (4G ${dec(r.dados.celularMB)} MB, Wi-Fi ${dec(r.dados.wifiMB)} MB)`,
+    quedas ? `quedas no período: ${quedas}` : null,
+  ];
+  if (r.bateria.porHora == null) partes.push('o número por hora aparece com 30 min fora da tomada');
+  $('medicao-detalhe').textContent = partes.filter(Boolean).join(' · ');
+}
+
+async function comecarMedicao() {
+  if (medidor.resumo()?.medindo === false && !confirm('Apagar a medição anterior e começar outra?')) return;
+  await medidor.comecar(await amostra());
+  anotar('Medição de bateria e dados começou');
+  desenharMedicao();
+}
+
+async function pararMedicao() {
+  const r = await medidor.parar(await amostra());
+  anotar(`Medição parada: bateria ${r.bateria.porHora == null ? '—' : `${r.bateria.porHora.toFixed(1)}%/h`}, dados ${r.dados.porHoraMB == null ? '—' : `${r.dados.porHoraMB.toFixed(1)} MB/h`}`);
+  desenharMedicao();
+}
+
 // ---------- backup ----------
 
 async function exportar() {
@@ -468,6 +526,8 @@ function ligarTela() {
   $('avisos-ligado').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ avisosLigado: ev.target.checked }); desenharAvisos(); });
   $('volta-hunt').addEventListener('change', async (ev) => { await ctl.mudarPrefs({ voltaHunt: ev.target.checked }); });
   $('backup-exportar').addEventListener('click', exportar);
+  $('medicao-comecar').addEventListener('click', comecarMedicao);
+  $('medicao-parar').addEventListener('click', pararMedicao);
   $('backup-importar').addEventListener('change', importar);
 }
 
@@ -501,6 +561,9 @@ async function iniciar() {
     anotar(`${nick}: sessão renovada e guardada no cofre`);
   });
   await ctl.carregar();
+  medidor = new Medidor({ armazem });
+  await medidor.carregar();
+  aoMudarRede((motivo) => anotar(`Rede: ${motivo}; reconectando as contas pela rede nova`));
 
   const contas = await cofre.contas();
   for (const c of contas) dados.set(c.nick, c);
@@ -514,8 +577,11 @@ async function iniciar() {
   await conferirVpn();
   setInterval(() => { if (!document.hidden) desenharContas(); }, 5000);
   setInterval(conferirVpn, 5 * 60_000);
+  // Uma amostra a cada 5 min (com a tela apagada pode atrasar; a conta usa o tempo real entre elas).
+  setInterval(anotarMedicao, 5 * 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
+    anotarMedicao();
     desenharContas();
     if (abaAtual === 'ajustes') desenharAjustes();
   });

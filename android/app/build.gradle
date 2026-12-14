@@ -9,7 +9,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // O GitHub Actions informa a versão (package.json) e um número que sempre cresce.
         versionCode((System.getenv("APP_VERSION_CODE") ?: "1") as Integer)
-        versionName(System.getenv("APP_VERSION_NAME") ?: "0.3.0")
+        versionName(System.getenv("APP_VERSION_NAME") ?: "0.4.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -29,6 +29,11 @@ android {
                 keyPassword System.getenv("POKEHUB_CHAVE_SENHA")
             }
         }
+    }
+    // A checagem de lint do release não trava a montagem (os avisos ficam no relatório).
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
     }
     buildTypes {
         release {

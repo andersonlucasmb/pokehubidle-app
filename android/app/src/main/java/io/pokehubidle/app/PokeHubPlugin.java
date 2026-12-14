@@ -6,13 +6,17 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.ContentValues;
+import android.content.IntentFilter;
 import android.content.Context;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.ProxyInfo;
+import android.net.TrafficStats;
 import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Process;
 import android.os.Build;
 import android.os.Environment;
 import android.os.PowerManager;
@@ -463,5 +467,39 @@ public class PokeHubPlugin extends Plugin {
         String token = dados != null ? dados.getStringExtra("token") : null;
         if (token != null) r.put("token", token);
         call.resolve(r);
+    }
+
+    // ---- medição do teste da noite: bateria, tomada, bytes do app e a rede de agora ----
+
+    @PluginMethod
+    public void medicao(PluginCall call) {
+        Context ctx = getContext();
+        JSObject o = new JSObject();
+        Intent b = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b != null) {
+            int nivel = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int escala = b.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            int estado = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            int plugado = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+            if (nivel >= 0 && escala > 0) o.put("bateria", nivel * 100.0 / escala);
+            o.put("carregando", plugado != 0 || estado == BatteryManager.BATTERY_STATUS_CHARGING || estado == BatteryManager.BATTERY_STATUS_FULL);
+        }
+        int uid = Process.myUid();
+        long rx = TrafficStats.getUidRxBytes(uid);
+        long tx = TrafficStats.getUidTxBytes(uid);
+        o.put("bytes", (rx < 0 ? 0 : rx) + (tx < 0 ? 0 : tx));
+        String rede = "nenhuma";
+        ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm != null) {
+            Network n = cm.getActiveNetwork();
+            NetworkCapabilities nc = n != null ? cm.getNetworkCapabilities(n) : null;
+            if (nc != null) {
+                if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) rede = "wifi";
+                else if (nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) rede = "celular";
+            }
+        }
+        o.put("rede", rede);
+        o.put("em", System.currentTimeMillis());
+        call.resolve(o);
     }
 }

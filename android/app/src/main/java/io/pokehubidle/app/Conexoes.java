@@ -1,6 +1,8 @@
 package io.pokehubidle.app;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import com.getcapacitor.JSObject;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,8 +37,60 @@ public final class Conexoes {
     private static Conexoes instancia;
 
     public static synchronized Conexoes get(Context ctx) {
-        if (instancia == null) instancia = new Conexoes();
+        if (instancia == null) {
+            instancia = new Conexoes();
+            instancia.vigiarRede(ctx.getApplicationContext());
+        }
         return instancia;
+    }
+
+    // Troca de rede (Wi-Fi <-> 4G) ou rede perdida: as conexões da rede antiga ficam presas sem dar erro.
+    // Corta todas na hora; o núcleo reconecta pela rede nova, em vez de esperar o tempo limite.
+    private volatile Network redeAtual;
+
+    private void vigiarRede(Context ctx) {
+        ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return;
+        try {
+            cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network rede) {
+                    Network antes = redeAtual;
+                    redeAtual = rede;
+                    if (antes != null && !antes.equals(rede)) cortarTodas("a rede do aparelho mudou");
+                }
+
+                @Override
+                public void onLost(Network rede) {
+                    if (rede.equals(redeAtual)) {
+                        redeAtual = null;
+                        cortarTodas("o aparelho ficou sem rede");
+                    }
+                }
+            });
+        } catch (RuntimeException ignorado) {
+            // sem permissão de ver a rede: segue sem esse atalho
+        }
+    }
+
+    private void cortarTodas(String motivo) {
+        if (abertas.isEmpty()) return;
+        emitirRede(motivo);
+        for (Entrada en : abertas.values()) {
+            en.aberta = false;
+            cancelarPing(en);
+            if (en.ws != null) en.ws.cancel();
+        }
+    }
+
+    private void emitirRede(String motivo) {
+        Ouvinte o = ouvinte;
+        if (o == null) return;
+        JSObject e = new JSObject();
+        e.put("id", "");
+        e.put("tipo", "rede");
+        e.put("texto", motivo);
+        o.evento(e);
     }
 
     private final OkHttpClient cliente;
@@ -113,15 +167,21 @@ public final class Conexoes {
     }
 
     public void fechar(String id, int codigo, String razao) {
-        Entrada en = abertas.get(id);
+        final Entrada en = abertas.get(id);
         if (en == null || en.ws == null) return;
         en.aberta = false;
         cancelarPing(en);
+        final WebSocket ws = en.ws;
         try {
-            en.ws.close(codigoValido(codigo), razao);
+            ws.close(codigoValido(codigo), razao);
         } catch (IllegalArgumentException ignorado) {
-            en.ws.cancel();
+            ws.cancel();
+            return;
         }
+        // Se o servidor não responder o fechamento em 3 s (rede caída), corta de vez.
+        agenda.schedule(() -> {
+            if (abertas.get(id) == en) ws.cancel();
+        }, 3, TimeUnit.SECONDS);
     }
 
     public void fecharTodas() {

@@ -19,11 +19,18 @@ export const noAndroid = () => !!globalThis.Capacitor?.Plugins?.PokeHub;
 const abertos = new Map();
 let ouvindo = false;
 let sequencia = 0;
+let aoRede = null;
+
+// Troca de rede: o lado nativo corta as conexões presas na rede antiga e avisa aqui.
+export function aoMudarRede(fn) { aoRede = fn; }
 
 function ouvirConexoes() {
   if (ouvindo) return;
   ouvindo = true;
-  ponte().addListener('conexao', (e) => abertos.get(e.id)?.aoEvento(e));
+  ponte().addListener('conexao', (e) => {
+    if (e.tipo === 'rede') { aoRede?.(e.texto ?? 'a rede mudou'); return; }
+    abertos.get(e.id)?.aoEvento(e);
+  });
 }
 
 export class SocketNativo extends Emissor {
@@ -134,5 +141,6 @@ export const android = {
   notificar: (aviso) => ponte().notificar({ chave: aviso.chave ?? `${aviso.tipo}:${aviso.titulo}`, titulo: aviso.titulo, texto: aviso.texto ?? '' }),
   vpn: () => ponte().vpn(),
   salvarArquivo: (nome, texto) => ponte().salvarArquivo({ nome, texto }),
+  medicao: () => ponte().medicao(),
   verJogo: ({ nick, token, dispositivo, podeVincular }) => ponte().verJogo({ nick, token, dispositivo, podeVincular: !!podeVincular }),
 };

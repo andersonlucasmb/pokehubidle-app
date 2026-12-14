@@ -85,9 +85,11 @@ jobs:
       - name: Renomeia os APKs
         run: |
           mkdir -p saida
-          cp android/app/build/outputs/apk/debug/app-debug.apk "saida/PokeHubIdle-${APP_VERSION_NAME}-teste.apk"
+          # Com a chave cadastrada, sai só o APK assinado (o de teste não instala por cima dele e confundiria).
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             cp android/app/build/outputs/apk/release/app-release.apk "saida/PokeHubIdle-${APP_VERSION_NAME}.apk"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "saida/PokeHubIdle-${APP_VERSION_NAME}-teste.apk"
           fi
           rm -f "$RUNNER_TEMP/pokehubidle.jks"
           (cd saida && sha256sum *.apk > SHA256SUMS.txt)
