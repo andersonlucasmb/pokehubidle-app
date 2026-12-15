@@ -13,6 +13,8 @@
   <header class="topo">
     <img class="marca" src="emblema.svg" alt="" width="32" height="26">
     <h1>PokeHubIdle</h1>
+    <nav id="pilulas" class="pilulas so-largo" aria-label="Conta em foco"></nav>
+    <button id="topo-adicionar" type="button" class="principal so-largo">Adicionar conta <span id="topo-contagem" translate="no"></span></button>
     <p id="resumo-topo">Carregando…</p>
     <button id="parar-tudo" type="button" class="parar">Parar tudo</button>
   </header>
@@ -24,6 +26,7 @@
 
   <main>
     <section id="aba-contas" class="aba" aria-labelledby="t-contas">
+      <div class="coluna-contas">
       <div class="titulo-secao">
         <h2 id="t-contas">Contas</h2>
         <span id="contagem" class="discreto"></span>
@@ -39,6 +42,8 @@
         <p class="discreto">Os últimos 60 avisos, inclusive os que não chegaram como notificação.</p>
         <ol id="atividade-lista" class="atividade"></ol>
       </details>
+      </div>
+      <aside id="coluna-lives" class="coluna-lives so-largo" aria-label="Lives"></aside>
     </section>
 
     <section id="aba-cacar" class="aba" aria-labelledby="t-cacar" hidden>
@@ -64,6 +69,8 @@
       <label class="linha alternar"><input type="checkbox" id="chocadeira-auto"> Pôr ovo da bolsa para chocar quando houver chocadeira livre</label>
       <ul id="jogo-contas" class="contas"></ul>
 
+      <div id="lugar-lives"></div>
+      <section id="bloco-lives" class="bloco-lives">
       <h2 class="sub">Lives (Twitch e Kick)</h2>
       <p class="discreto">Players de verdade, mudos, atrás da tela do app, com as lives oficiais ao vivo. Cada live gasta dados e bateria: no 4G, prefira 1 lugar e 160p. Entre na Twitch e na Kick com a conta vinculada à principal. Resgatar recompensas é sempre você.</p>
       <label class="linha alternar"><input type="checkbox" id="lives-ligado"> Lives ligadas</label>
@@ -73,6 +80,17 @@
         <button id="lives-entrar-kick" type="button">Entrar na Kick</button>
       </div>
       <ul id="lives-lugares" class="regras"></ul>
+      </section>
+
+      <h2 class="sub">Objetivos</h2>
+      <p class="discreto">Sua lista do dia e da semana, marcada por conta. Zera sozinha na hora escolhida e avisa 1 h antes se faltar marcar.</p>
+      <ul id="objetivos-lista" class="objetivos"></ul>
+      <div class="campos">
+        <label class="largo-campo">Novo objetivo <input id="objetivo-texto" type="text" maxlength="80" placeholder="Ex.: entrada da Torre Eterna"></label>
+        <label>Zera <select id="objetivo-zera"><option value="18h">todo dia às 18:00</option><option value="0h">todo dia à meia-noite</option><option value="semana">toda segunda à meia-noite</option></select></label>
+        <button id="objetivo-incluir" type="button">Incluir</button>
+      </div>
+      <p id="objetivos-sugestoes" class="chips"></p>
 
       <h2 class="sub">Galeria</h2>
       <p class="discreto">Os shiny capturados, os que saíram de ovo e os drops raros, pelo que o app viu.</p>
@@ -133,6 +151,48 @@
         <button id="mercado-observar" type="button">Incluir na lista</button>
       </details>
 
+      <details id="bloco-vitrine">
+        <summary>Pokémon à venda</summary>
+        <p class="discreto">A vitrine do Mercado com a nota de cada pokémon na evolução final e quanto sobraria revendendo pela média. Precisa de "Ler os preços sozinho" ligado. Comprar só sai do seu toque em Confirmar.</p>
+        <div class="campos dois">
+          <label>Moeda <select id="vit-moeda"><option value="">Todas</option><option value="gold">Ouro</option><option value="orb">Gemas</option></select></label>
+          <label>Nota mínima <input id="vit-nota" type="text" inputmode="decimal" placeholder="ex.: 7"></label>
+        </div>
+        <div class="campos dois">
+          <label>Outland <select id="vit-outland"><option value="">Todos</option><option value="sem">Sem Outland</option><option value="so">Só Outland</option></select></label>
+          <label>Ordem <select id="vit-ordem"><option value="nota">Maior nota final</option><option value="ouro">Mais ganho em ouro</option><option value="gemas">Mais ganho em gemas</option></select></label>
+        </div>
+        <label class="linha alternar"><input type="checkbox" id="vit-shiny"> Só shiny</label>
+        <div class="campos dois">
+          <label>Comprar com <select id="vit-conta"></select></label>
+          <button id="vit-ler" type="button">Ler a vitrine agora</button>
+        </div>
+        <p id="vit-estado" class="discreto"></p>
+        <ul id="vit-lista" class="vitrine"></ul>
+      </details>
+
+      <details id="bloco-meus-pk">
+        <summary>Precificar meus pokémon</summary>
+        <p class="discreto">Pokémon de nível 50 ou mais e nota 3,5 ou mais (sem lendários e sem o inicial), com o preço de pokémon parecidos vendidos nos últimos 30 dias. Nada é anunciado pelo app.</p>
+        <div class="campos dois">
+          <label>Conta <select id="mpk-conta"></select></label>
+          <button id="mpk-avaliar" type="button">Avaliar</button>
+        </div>
+        <p id="mpk-estado" class="discreto"></p>
+        <ul id="mpk-lista" class="vitrine"></ul>
+      </details>
+
+      <details id="bloco-tendencias">
+        <summary>Tendências de preço</summary>
+        <p class="discreto">Espécies já lidas na Tabela de Preços: vendas por dia, preço típico e se o preço está subindo ou caindo (últimos 7 dias contra os anteriores, pesando a nota).</p>
+        <div class="campos dois">
+          <label>Moeda <select id="tend-moeda"><option value="gold">Ouro</option><option value="orb">Gemas</option></select></label>
+          <button id="tend-atualizar" type="button">Atualizar</button>
+        </div>
+        <p id="tend-estado" class="discreto"></p>
+        <div class="tabela-rolar"><table id="tend-tabela" class="tabela"></table></div>
+      </details>
+
       <details id="bloco-loja">
         <summary>Loja de ouro</summary>
         <div class="campos dois">
@@ -147,10 +207,17 @@
         <summary>Finanças</summary>
         <div class="campos dois">
           <label>Conta <select id="fin-conta"></select></label>
-          <label>Período <select id="fin-dias"><option value="1">Hoje</option><option value="7" selected>7 dias</option><option value="30">30 dias</option></select></label>
+          <label>Período <select id="fin-dias"><option value="1">Hoje</option><option value="7" selected>7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option></select></label>
         </div>
         <dl id="fin-moedas" class="numeros"></dl>
         <ul id="fin-categorias" class="historico"></ul>
+        <h3>Lucro realizado</h3>
+        <p class="discreto">Cada venda no Mercado ligada à compra do mesmo item. O app liga sozinho quando só há uma compra possível; nas outras, você escolhe.</p>
+        <p id="fin-lucro-total"></p>
+        <ul id="fin-lucro" class="historico"></ul>
+        <ul id="fin-sem-ligar" class="historico"></ul>
+        <h3>Comparar contas</h3>
+        <div class="tabela-rolar"><table id="fin-comparar" class="tabela"></table></div>
         <h3>Lançamentos</h3>
         <ol id="fin-lancamentos" class="historico"></ol>
       </details>
@@ -184,6 +251,7 @@
       <fieldset class="temas">
         <legend>Tema</legend>
         <div class="temas-grade" role="radiogroup" aria-label="Tema" id="tema">
+          <button type="button" class="tema-op tema-auto" role="radio" data-tema="auto" aria-checked="false">Automático (claro ou escuro, como o aparelho)<span class="tema-cores tc-auto" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
           <button type="button" class="tema-op" role="radio" data-tema="pokeidle" aria-checked="false">PokeIdle<span class="tema-cores tc-pokeidle" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
           <button type="button" class="tema-op" role="radio" data-tema="pokeidle-escuro" aria-checked="false">PokeIdle escuro<span class="tema-cores tc-pokeidle-escuro" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
           <button type="button" class="tema-op" role="radio" data-tema="atual" aria-checked="false">Clássico<span class="tema-cores tc-atual" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
@@ -229,6 +297,31 @@
         <label class="linha alternar"><input type="checkbox" id="volta-hunt"> Depois do nocaute, curar e voltar à hunt sozinho</label>
       </details>
 
+      <details id="bloco-externos">
+        <summary>Avisos no Discord e no Telegram</summary>
+        <p class="discreto">Os mesmos avisos ligados acima vão também para um canal seu do Discord (webhook) ou um bot seu do Telegram. O endereço e o token ficam cifrados no aparelho e nunca aparecem de novo inteiros.</p>
+        <label class="linha alternar"><input type="checkbox" id="externos-ligado"> Mandar os avisos para fora</label>
+        <h3>Discord</h3>
+        <p id="discord-salvo" class="discreto"></p>
+        <label>Webhook do canal <input id="discord-url" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…"></label>
+        <div class="botoes">
+          <button id="discord-salvar" type="button">Salvar</button>
+          <button id="discord-testar" type="button">Testar</button>
+          <button id="discord-apagar" type="button" class="discreto-btn">Apagar</button>
+        </div>
+        <h3>Telegram</h3>
+        <p id="telegram-salvo" class="discreto"></p>
+        <label>Token do bot (do @BotFather) <input id="telegram-token" type="password" autocomplete="off" placeholder="123456789:AA…"></label>
+        <div class="botoes">
+          <button id="telegram-salvar" type="button">Salvar</button>
+          <button id="telegram-descobrir" type="button">Descobrir o chat</button>
+          <button id="telegram-testar" type="button">Testar</button>
+          <button id="telegram-apagar" type="button" class="discreto-btn">Apagar</button>
+        </div>
+        <p class="discreto">Depois de salvar o token, mande qualquer mensagem para o seu bot e toque em Descobrir o chat.</p>
+        <p id="externos-estado" class="discreto"></p>
+      </details>
+
       <details id="bloco-tela" open>
         <summary>Tela apagada</summary>
         <p class="discreto">Para o Android não fechar o app com a tela apagada:</p>
@@ -272,12 +365,18 @@
   </main>
 
   <nav class="abas" aria-label="Seções">
-    <button type="button" data-aba="contas" aria-current="page">Contas</button>
-    <button type="button" data-aba="cacar">Onde caçar</button>
-    <button type="button" data-aba="jogo">Jogo</button>
-    <button type="button" data-aba="mercado">Mercado</button>
-    <button type="button" data-aba="ajustes">Ajustes</button>
+    <button type="button" data-aba="contas" aria-current="page"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Contas</span></button>
+    <button type="button" data-aba="cacar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><span>Onde caçar</span></button>
+    <button type="button" data-aba="jogo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 21h8"/></svg><span>Jogo</span></button>
+    <button type="button" data-aba="mercado"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg><span>Mercado</span></button>
+    <button type="button" data-aba="ajustes"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Ajustes</span></button>
   </nav>
+
+  <footer id="barra-status" class="barra-status so-largo">
+    <button id="status-registro" type="button" class="discreto-btn">Registro do Guardião e do app</button>
+    <span id="status-hora" translate="no"></span>
+    <span id="status-online"></span>
+  </footer>
 
   <dialog id="dialogo-conta" aria-labelledby="conta-titulo">
     <form method="dialog">
@@ -294,6 +393,28 @@
       <label class="linha">Vou deixar caçando por (horas) <input id="ausencia-horas" type="text" inputmode="numeric" value="8"></label>
       <ul id="ausencia-lista" class="historico"></ul>
       <p id="ausencia-nota" class="discreto"></p>
+
+      <h3>Meta de ouro</h3>
+      <label class="linha">Quero ter (ouro) <input id="meta-ouro" type="text" inputmode="numeric" placeholder="Ex.: 500.000.000"></label>
+      <p id="meta-resultado" class="discreto"></p>
+
+      <h3>Histórico</h3>
+      <div class="segmentos" role="radiogroup" aria-label="Período do histórico" id="hist-dias">
+        <button type="button" role="radio" data-dias="7" aria-checked="false">7 dias</button>
+        <button type="button" role="radio" data-dias="30" aria-checked="true">30 dias</button>
+        <button type="button" role="radio" data-dias="90" aria-checked="false">90 dias</button>
+      </div>
+      <dl id="hist-totais" class="visor mini"></dl>
+      <ul id="hist-hunts" class="historico"></ul>
+      <h3>Quedas</h3>
+      <ol id="hist-quedas" class="historico"></ol>
+
+      <h3>Diamantes do Discord</h3>
+      <p class="discreto">Cole o código do canal #reedem-codes (tag IDLE ou convites) e resgate nesta conta. O código vale uma vez só; o app guarda só o começo dele.</p>
+      <p id="discord-situacao" class="discreto"></p>
+      <label class="linha">Código <input id="discord-codigo" type="text" maxlength="14" autocomplete="off" autocapitalize="characters"></label>
+      <button id="discord-resgatar" type="button" class="principal">Resgatar nesta conta</button>
+      <ol id="discord-registros" class="historico"></ol>
 
       <h3>Automações do jogo</h3>
       <p id="auto-vip" class="discreto"></p>

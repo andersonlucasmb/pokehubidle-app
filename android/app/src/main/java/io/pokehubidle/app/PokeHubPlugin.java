@@ -272,6 +272,9 @@ public class PokeHubPlugin extends Plugin {
 
     // ---- página de versões do PokeHubIdle no GitHub (aviso de versão nova) ----
 
+    static final java.util.regex.Pattern DISCORD_WEBHOOK = java.util.regex.Pattern.compile("^https://(discord|discordapp)\\.com/api/webhooks/\\d{5,30}/[\\w-]{20,100}$");
+    static final java.util.regex.Pattern TELEGRAM_ENVIO = java.util.regex.Pattern.compile("^https://api\\.telegram\\.org/bot\\d{5,15}:[\\w-]{30,60}/sendMessage$");
+    static final java.util.regex.Pattern TELEGRAM_CHAT = java.util.regex.Pattern.compile("^https://api\\.telegram\\.org/bot\\d{5,15}:[\\w-]{30,60}/getUpdates\\?[\\w=&%-]{0,120}$");
     static final String ULTIMA_VERSAO = "https://api.github.com/repos/andersonlucasmb/pokehubidle-app/releases/latest";
     static final String PAGINA_VERSOES = "https://github.com/andersonlucasmb/pokehubidle-app/releases";
 
@@ -302,7 +305,11 @@ public class PokeHubPlugin extends Plugin {
         boolean leitura = "GET".equals(metodo) && (url.startsWith("https://pokeidle.io/") || url.startsWith("https://pokeidleguide.io/") || url.equals(ULTIMA_VERSAO));
         // POST só para as duas leituras da conta que a tela oficial faz (Termos aceitos e voto do IdleHub).
         boolean consulta = "POST".equals(metodo) && (url.equals("https://pokeidle.io/auth/conta") || url.equals("https://pokeidle.io/idlehub/me"));
-        if (!leitura && !consulta) {
+        // Avisos de fora que você configurou: o webhook do seu canal do Discord e o seu bot do Telegram.
+        boolean fora = ("POST".equals(metodo) && (DISCORD_WEBHOOK.matcher(url).matches() || TELEGRAM_ENVIO.matcher(url).matches()))
+            || ("GET".equals(metodo) && TELEGRAM_CHAT.matcher(url).matches());
+        if (fora) consulta = "POST".equals(metodo);
+        if (!leitura && !consulta && !fora) {
             call.reject("endereço fora do jogo");
             return;
         }

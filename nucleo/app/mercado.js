@@ -385,9 +385,18 @@ export class MercadoDoApp {
   }
 
   extrato(nick = null, dias = 7) {
-    const d = [1, 7, 30].includes(Number(dias)) ? Number(dias) : 7;
+    const d = [1, 7, 30, 90].includes(Number(dias)) ? Number(dias) : 7;
     const n = typeof nick === 'string' && this.hub.sessoes.has(nick) ? nick : null;
-    return { ok: true, contas: [...this.hub.sessoes.keys()], nick: n, ...this.livro.extrato({ nick: n, dias: d }) };
+    // O ouro da caça de cada dia vem do Histórico (a mesma conta do hub).
+    const ouroDaCaca = this.ctl.mais?.ouroDaCaca() ?? {};
+    return { ok: true, contas: [...this.hub.sessoes.keys()], nick: n, ...this.livro.extrato({ nick: n, dias: d, ouroDaCaca }) };
+  }
+
+  /** Lucro realizado: você liga (ou desliga, com compraId 0) uma venda à compra do mesmo item. */
+  ligarVenda(vendaId, compraId) {
+    const ok = this.livro.ligar(vendaId, compraId);
+    if (ok) { this.mudou.livro = true; this.salvarPendentes(); }
+    return { ok };
   }
 
   // ---------- precificar (só calcula; anunciar é sempre você, no jogo) ----------

@@ -29,6 +29,10 @@ import { avisoDeMensagem } from '../avisos-eventos.js';
 import { MercadoDoApp } from './mercado.js';
 import { LivesDoApp } from './lives.js';
 import { ExtrasDoApp } from './extras.js';
+import { Telinhas } from './telinha.js';
+import { MaisDoApp } from './mais.js';
+import { PrecosDePokemon } from './precos-pk.js';
+import { infoVip } from '../automacoes.js';
 
 export { TIPOS_GALERIA };
 
@@ -40,7 +44,7 @@ export const CHAVES = Object.freeze({
 });
 
 // Tipos de aviso que fazem sentido no app agora (os de lives, mercado e afins chegam depois).
-export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'chocadeira', 'evento', 'prey', 'passe', 'termos', 'mensagem', 'voto', 'inicial', 'mercado', 'compra', 'venda', 'melhorHunt'];
+export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'chocadeira', 'evento', 'prey', 'passe', 'termos', 'mensagem', 'voto', 'inicial', 'mercado', 'compra', 'venda', 'melhorHunt', 'objetivos'];
 // Rodadas que mandam comando para o jogo: com Parar tudo ligado, nem tentam.
 const RODADAS_COM_ACAO = new Set(['Reabastecer', 'Volta à hunt', 'Chocadeira', 'Passe', 'Hunt melhor']);
 export const ROTULOS_AVISO = Object.fromEntries(TIPOS_AVISO);
@@ -92,6 +96,11 @@ export class Controle extends Emissor {
     this.mercado = new MercadoDoApp(this);
     this.lives = new LivesDoApp(this, { plataforma: plataformaLives });
     this.extras = new ExtrasDoApp(this);
+    this.telinhas = new Telinhas();
+    this.mais = new MaisDoApp(this);
+    this.mais.ligarEventos();
+    this.pk = new PrecosDePokemon(this);
+    this.pk.ligarEventos();
   }
 
   log(texto) { this.emit('log', texto); }
@@ -108,6 +117,8 @@ export class Controle extends Emissor {
     });
     h.on('evento', ({ nick, evento }) => {
       this.volta.anotarEvento(nick, evento, this.agora());
+      const t = this.telinhas.anotar(nick, evento, this.agora());
+      if (t.mudou) this.emit('telinha', { nick, brilhou: t.brilhou });
       if (evento?.k === 'centro' && evento.motivo === 'morte') this.log(`${nick}: time nocauteado, foi para o Centro Pokémon`);
       if (evento?.k === 'xpPerdido' && Number(evento.qtd) > 0) this.log(`${nick}: perdeu ${Number(evento.qtd).toLocaleString('pt-BR')} de XP do treinador no nocaute`);
       try {
@@ -156,6 +167,8 @@ export class Controle extends Emissor {
     await this.mercado.carregar();
     await this.lives.carregar();
     await this.extras.carregar();
+    await this.mais.carregar();
+    await this.pk.carregar();
   }
 
   async salvarReab() {
@@ -195,6 +208,8 @@ export class Controle extends Emissor {
       this.setInterval(() => this.rodada('Lives', () => this.lives.rodada()), 60_000),
       this.setInterval(() => this.rodada('Hunt melhor', () => this.extras.rodadaHuntMelhor()), 5 * 60_000),
       this.setInterval(() => this.rodada('Atividade', () => this.extras.salvar()), 30_000),
+      this.setInterval(() => this.rodada('Histórico', () => { this.mais.rodadaHistorico(); return Promise.all([this.mais.salvar(), this.pk.salvar()]); }), 60_000),
+      this.setInterval(() => this.rodada('Preços de pokémon', () => this.pk.rodada()), 2_000),
     );
   }
 
@@ -224,6 +239,9 @@ export class Controle extends Emissor {
 
   encerrar() {
     this.extras.salvar();
+    this.mais.rodadaHistorico();
+    this.mais.salvar();
+    this.pk.salvar();
     this.salvarGaleria();
     this.mercado.salvarPendentes();
     this.lives.encerrar();
@@ -280,6 +298,9 @@ export class Controle extends Emissor {
         semAbatesMin: this.semAbates.get(s.nick) ?? 0,
         relogios: this.relogios(s).slice(0, 4),
         huntMelhor: this.extras.huntMelhor.get(s.nick) ?? null,
+        vip: s.conta ? infoVip(s.conta, agora) : null,
+        estoqueBruto: est ? { pocoes: est.pocoes, bolas: est.bolas } : null,
+        telinha: this.telinhas.de(s.nick),
       };
     });
   }
@@ -622,7 +643,8 @@ export class Controle extends Emissor {
       }))
       .concat(condicoesDoPremium(sessoes.map((x) => ({ nick: x.nick, premiumAte: situacaoDoPasse(x.conta, mod?.passe, agora).premiumAte })), agora))
       .concat(condicoesDoInicial(sessoes.filter((x) => x.conta).map((x) => ({ nick: x.nick, inicial: situacaoDoInicial(x.conta, mod?.inicial) }))))
-      .concat(condicoesDoVoto(this.votos, agora));
+      .concat(condicoesDoVoto(this.votos, agora))
+      .concat(this.mais.condicoes());
   }
 
   async rodadaAvisos() {

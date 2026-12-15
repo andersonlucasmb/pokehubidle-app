@@ -12,6 +12,32 @@ export const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-ap
 // A mais nova primeiro. Toda versão do package.json precisa estar aqui (um teste confere).
 export const NOVIDADES_APP = [
   {
+    versao: '1.3.0',
+    itens: [
+      'Pokémon à venda: a vitrine do Mercado com a nota na evolução final e o ganho na revenda, com filtros e compra só no seu toque.',
+      'Precificar meus pokémon: preço sugerido em ouro e gemas, a faixa, quanto você recebe e quando evoluir compensa.',
+      'Tendências de preço: vendas por dia, preço típico e se está subindo ou caindo.',
+    ],
+  },
+  {
+    versao: '1.2.0',
+    itens: [
+      'Objetivos do dia e da semana, marcados por conta, na aba Jogo (zeram sozinhos e avisam 1 h antes).',
+      'Histórico de 7, 30 e 90 dias e as quedas, Meta de ouro e diamantes do Discord nos Detalhes da conta.',
+      'Finanças: lucro realizado das revendas, 90 dias e Comparar contas.',
+      'Avisos também no Discord (webhook) e no Telegram (bot), com os segredos cifrados no aparelho.',
+    ],
+  },
+  {
+    versao: '1.1.0',
+    itens: [
+      'Telinha da conta, como no hub: o que está enfrentando agora, as últimas lutas e o brilho do shiny.',
+      'Cartão da conta no formato da coluna do hub: nível do treinador e do pokémon, moedas, estoque e números por hora.',
+      'Versão de PC no layout do hub: contas no topo, menu de ícones, Lives ao lado da conta e barra de baixo.',
+      'Tema Automático (o padrão): claro ou escuro, como o celular ou o PC.',
+    ],
+  },
+  {
     versao: '1.0.0',
     itens: [
       'Parar tudo no topo: nenhum comando sai para o jogo até você tocar em Retomar.',

@@ -171,6 +171,10 @@ const ENDERECOS_POST = new Set([`${ORIGEM_JOGO}/auth/conta`, `${ORIGEM_JOGO}/idl
 // Aviso de versão nova: a última versão publicada e a página de versões do PokeHubIdle no GitHub.
 const ULTIMA_VERSAO = 'https://api.github.com/repos/andersonlucasmb/pokehubidle-app/releases/latest';
 const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-app/releases';
+// Avisos de fora que você configurou: o webhook do seu canal do Discord e o seu bot do Telegram.
+const DISCORD_WEBHOOK = /^https:\/\/(discord|discordapp)\.com\/api\/webhooks\/\d{5,30}\/[\w-]{20,100}$/;
+const TELEGRAM_ENVIO = /^https:\/\/api\.telegram\.org\/bot\d{5,15}:[\w-]{30,60}\/sendMessage$/;
+const TELEGRAM_CHAT = /^https:\/\/api\.telegram\.org\/bot\d{5,15}:[\w-]{30,60}\/getUpdates\?[\w=&%-]{0,120}$/;
 
 const metodos = {
   abrir: (a) => { abrirConexao(a); return {}; },
@@ -189,8 +193,9 @@ const metodos = {
   armazemChaves: async ({ prefixo }) => ({ chaves: await armazem.chaves(prefixo ?? '') }),
   buscar: async ({ url, metodo = 'GET', cabecalhos = {}, corpo }) => {
     const leitura = metodo === 'GET' && (/^https:\/\/(pokeidle\.io|pokeidleguide\.io)\//.test(url) || url === ULTIMA_VERSAO);
-    const consulta = metodo === 'POST' && ENDERECOS_POST.has(url);
-    if (!leitura && !consulta) throw new Error('endereço fora do jogo');
+    const fora = (metodo === 'POST' && (DISCORD_WEBHOOK.test(url) || TELEGRAM_ENVIO.test(url))) || (metodo === 'GET' && TELEGRAM_CHAT.test(url));
+    const consulta = metodo === 'POST' && (ENDERECOS_POST.has(url) || fora);
+    if (!leitura && !consulta && !fora) throw new Error('endereço fora do jogo');
     const headers = Object.fromEntries(Object.entries(cabecalhos ?? {}).filter(([k]) => !/^content-type$/i.test(k)));
     const r = await fetch(url, consulta ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: String(corpo ?? '{}') } : { headers });
     return { ok: r.ok, status: r.status, texto: await r.text() };
@@ -254,7 +259,7 @@ app.whenReady().then(() => {
     } catch { return new Response('não achei', { status: 404 }); }
   });
   janela = new BrowserWindow({
-    width: 460, height: 900, minWidth: 360, title: 'PokeHubIdle', autoHideMenuBar: true, backgroundColor: '#22348f',
+    width: 1366, height: 820, minWidth: 360, title: 'PokeHubIdle', autoHideMenuBar: true, backgroundColor: '#22348f',
     icon: join(RAIZ, 'desktop', 'icone.png'),
     webPreferences: { preload: join(RAIZ, 'desktop', 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });

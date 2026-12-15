@@ -107,6 +107,13 @@ export const cofre = {
   async apagarConta(nick) {
     await ponte().cofreApagar({ chave: CHAVE_CONTA + encodeURIComponent(nick) });
   },
+  // Segredos dos avisos de fora (webhook do Discord, token do bot do Telegram): cifrados, nunca no armazém.
+  async lerSegredo(nome) {
+    const { valor } = await ponte().cofreLer({ chave: `segredo/${nome}` });
+    return valor ? JSON.parse(valor) : null;
+  },
+  guardarSegredo: (nome, valor) => ponte().cofreGuardar({ chave: `segredo/${nome}`, valor: JSON.stringify(valor) }),
+  apagarSegredo: (nome) => ponte().cofreApagar({ chave: `segredo/${nome}` }),
 };
 
 // ---------- armazém (dados do jogo e preferências; nunca a sessão) ----------
