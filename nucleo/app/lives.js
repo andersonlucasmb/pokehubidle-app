@@ -5,8 +5,12 @@
 
 import { distribuirLives } from '../lives-regras.js';
 import { lerSaldo } from '../pontos.js';
+import { diaLocal, limparPorDia, resumoDoPeriodo, somarGanho } from '../pontos-dia.js';
+import { definirMeta, normalizarMetas, progressoDaMeta, resgateNoSaldo } from '../painel-extras.js';
 
 export const CHAVE_LIVES = 'lives/config.json';
+export const CHAVE_PONTOS = 'lives/pontos-dia.json'; // { dia: { 'twitch:canal': [pontos, baús] } }, 120 dias
+export const CHAVE_LIVES_EXTRAS = 'lives/extras.json'; // { metas, ultimoResgate, saldos }
 export const QUALIDADES = ['160p', '360p', '480p'];
 const QUALIDADE_TWITCH = { '160p': '160p30', '360p': '360p30', '480p': '480p30' };
 export const LUGARES_PADRAO = Object.freeze([
@@ -38,7 +42,12 @@ export class LivesDoApp {
     this.p = plataforma;
     this.sortear = sortear;
     this.config = normalizarLives();
-    this.estado = this.config.lugares.map(() => ({ canal: null, saldo: null, logado: null, baus: 0, ganho: 0, ultimaLeitura: 0, problema: null, espera: null }));
+    this.estado = this.config.lugares.map(() => ({ canal: null, saldo: null, logado: null, baus: 0, ganho: 0, ganhoCanal: 0, ultimaLeitura: 0, problema: null, espera: null }));
+    this.porDia = {};
+    this.metas = {};
+    this.ultimoResgate = null; // { plataforma, canal, pts, em }
+    this.saldos = {}; // 'twitch:canal' -> [em, saldo] (a última leitura exata)
+    this.mudouPontos = false;
   }
 
   get agora() { return this.ctl.agora(); }
@@ -49,6 +58,54 @@ export class LivesDoApp {
       const c = await this.ctl.armazem.ler(CHAVE_LIVES);
       this.config = normalizarLives(c?.texto ? JSON.parse(c.texto) : {});
     } catch { this.config = normalizarLives(); }
+    try {
+      const d = await this.ctl.armazem.ler(CHAVE_PONTOS);
+      this.porDia = limparPorDia(d?.texto ? JSON.parse(d.texto) : {}, diaLocal(this.agora));
+    } catch { this.porDia = {}; }
+    try {
+      const x = await this.ctl.armazem.ler(CHAVE_LIVES_EXTRAS);
+      const e = x?.texto ? JSON.parse(x.texto) : {};
+      this.metas = normalizarMetas(e.metas);
+      const u = e.ultimoResgate;
+      this.ultimoResgate = u && ['twitch', 'kick'].includes(u.plataforma) && Number(u.pts) > 0 ? { plataforma: u.plataforma, canal: String(u.canal).slice(0, 40), pts: Number(u.pts), em: Number(u.em) || 0 } : null;
+      this.saldos = Object.fromEntries(Object.entries(e.saldos ?? {}).filter(([k, v]) => /^(twitch|kick):[\w.-]{1,40}$/.test(k) && Array.isArray(v) && v.every(Number.isFinite)).slice(0, 40));
+    } catch { this.metas = {}; }
+  }
+
+  async salvarPontos() {
+    if (!this.mudouPontos) return;
+    this.mudouPontos = false;
+    try {
+      this.porDia = limparPorDia(this.porDia, diaLocal(this.agora));
+      await this.ctl.armazem.gravar(CHAVE_PONTOS, JSON.stringify(this.porDia));
+      await this.ctl.armazem.gravar(CHAVE_LIVES_EXTRAS, JSON.stringify({ metas: this.metas, ultimoResgate: this.ultimoResgate, saldos: this.saldos }));
+    } catch (e) { this.mudouPontos = true; this.log(`Lives: não gravou os pontos (${e.message})`); }
+  }
+
+  // ---------- Pontos por dia, metas por canal e o último resgate (o mesmo do hub) ----------
+
+  /** dias: 7, 30 ou 90; plataforma: 'todas', 'twitch' ou 'kick'. Cada canal com o saldo lido e a meta. */
+  pontos({ dias = 30, plataforma = 'todas' } = {}) {
+    const d = [7, 30, 90].includes(Number(dias)) ? Number(dias) : 30;
+    const pl = ['todas', 'twitch', 'kick'].includes(plataforma) ? plataforma : 'todas';
+    const r = resumoDoPeriodo(this.porDia, { dias: d, plataforma: pl, hoje: diaLocal(this.agora) });
+    const comMeta = (c) => {
+      const saldo = this.saldos[c.canal]?.[1] ?? null;
+      const porDia = r.diasComPontos ? c.pts / r.diasComPontos : 0;
+      return { ...c, saldo, meta: progressoDaMeta({ meta: this.metas[c.canal], saldo, porDia }) };
+    };
+    const vistos = new Set(r.porCanal.map((c) => c.canal));
+    // Canal com meta mas sem pontos no período também aparece (para ver a meta).
+    const soMeta = Object.keys(this.metas).filter((k) => !vistos.has(k) && (pl === 'todas' || k.startsWith(`${pl}:`)))
+      .map((k) => ({ canal: k, plataforma: k.split(':')[0], nome: k.split(':')[1], pts: 0, baus: 0 }));
+    return { ...r, periodo: d, plataforma: pl, porCanal: [...r.porCanal, ...soMeta].map(comMeta), ultimoResgate: this.ultimoResgate };
+  }
+
+  async definirMeta(canal, valor) {
+    this.metas = definirMeta(this.metas, canal, valor);
+    this.mudouPontos = true;
+    await this.salvarPontos();
+    return this.metas[String(canal).toLowerCase()] ?? null;
   }
 
   async salvar() {
@@ -114,7 +171,7 @@ export class LivesDoApp {
           await this.p.fechar(i);
           if (e.canal) this.log(`${lugares[i].plataforma === 'twitch' ? 'Twitch' : 'Kick'}: lugar ${i + 1} fechado`);
         }
-        Object.assign(e, { canal: destino, saldo: null, ultimaLeitura: 0, problema: null, abertoEm: agora });
+        Object.assign(e, { canal: destino, saldo: null, ganhoCanal: 0, ultimaLeitura: 0, problema: null, abertoEm: agora });
       } catch (erro) {
         e.problema = erro.message;
         this.log(`Lives: lugar ${i + 1} (${erro.message})`);
@@ -135,11 +192,22 @@ export class LivesDoApp {
       try { r = await this.p.ler(i, this.config.lugares[i].plataforma, this.config.pegarBau); } catch (erro) { e.problema = erro.message; continue; }
       if (!r) continue;
       e.logado = !!r.logado;
+      const plat = this.config.lugares[i].plataforma;
+      const k = `${plat}:${String(e.canal).toLowerCase()}`;
       if (r.bau) { e.baus++; this.log(`Twitch ${e.canal}: baú coletado`); }
       const saldo = lerSaldo(r.saldo);
-      if (saldo == null) { e.problema = r.logado ? 'saldo não encontrado no chat' : `entre na ${this.config.lugares[i].plataforma === 'twitch' ? 'Twitch' : 'Kick'} em Lives`; continue; }
+      if (saldo == null) { e.problema = r.logado ? 'saldo não encontrado no chat' : `entre na ${plat === 'twitch' ? 'Twitch' : 'Kick'} em Lives`; continue; }
       const exato = !/mil|k|m/i.test(String(r.saldo));
-      if (e.saldo != null && e.saldoExato && exato && saldo > e.saldo) e.ganho += saldo - e.saldo;
+      let pts = 0;
+      if (e.saldo != null && e.saldoExato && exato && saldo > e.saldo) { pts = saldo - e.saldo; e.ganho += pts; e.ganhoCanal += pts; }
+      if (pts > 0) { somarGanho(this.porDia, { dia: diaLocal(agora), canal: k, pts, bau: !!r.bau }); this.mudouPontos = true; }
+      // Resgate: o saldo exato caiu 100+ entre duas leituras próximas (o resgate é sempre você, no chat).
+      if (exato) {
+        const resgate = resgateNoSaldo(this.saldos[k], [agora, saldo]);
+        if (resgate) { this.ultimoResgate = { plataforma: plat, canal: e.canal, pts: resgate.pts, em: agora }; this.log(`${plat === 'twitch' ? 'Twitch' : 'Kick'} ${e.canal}: resgate de ${resgate.pts} pontos`); }
+        this.saldos[k] = [agora, saldo];
+        this.mudouPontos = true;
+      }
       e.saldo = saldo;
       e.saldoExato = exato;
       e.problema = null;
@@ -157,10 +225,15 @@ export class LivesDoApp {
     return {
       ligado: this.config.ligado,
       pegarBau: this.config.pegarBau,
+      ultimoResgate: this.ultimoResgate,
+      hoje: resumoDoPeriodo(this.porDia, { dias: 1, hoje: diaLocal(this.agora) }).total,
       aoVivo: ao,
       lugares: this.config.lugares.map((l, i) => {
         const { canal: tocando, ...e } = this.estado[i];
-        return { ...e, ...l, tocando, indice: i };
+        const horas = tocando && e.abertoEm ? (this.agora - e.abertoEm) / 3_600_000 : 0;
+        const k = tocando ? `${l.plataforma}:${String(tocando).toLowerCase()}` : null;
+        const meta = k ? progressoDaMeta({ meta: this.metas[k], saldo: e.saldo, porDia: null }) : null;
+        return { ...e, ...l, tocando, indice: i, porH: horas >= 1 / 6 ? e.ganhoCanal / horas : null, meta };
       }),
     };
   }

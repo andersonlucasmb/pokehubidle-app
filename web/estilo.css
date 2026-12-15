@@ -437,3 +437,40 @@ dialog form > button[value="fechar"] { width: 100%; margin-top: 14px; }
 #tend-tabela th, #tend-tabela td { padding: 6px 5px; }
 #tend-tabela td:first-child { white-space: normal; }
 @media (max-width: 420px) { #tend-tabela { font-size: 12px; } }
+svg.semanas { display: block; margin-left: auto; overflow: visible; }
+svg.semanas polyline { fill: none; stroke: var(--ambar); stroke-width: 1.6; stroke-linejoin: round; }
+svg.semanas circle { fill: var(--ambar); }
+
+/* ---------- 1.4: avisos por conta, ritmo no cartão, Inicial, Planejar nível, Meus pokémons para farm, Apoie ---------- */
+.conta-avisos { font: inherit; font-size: 11px; font-weight: 700; border: 0; border-radius: 999px; padding: 1px 8px; background: var(--vermelho); color: #fff; cursor: pointer; min-height: 0; }
+.pilula .conta-avisos { margin-left: 4px; padding: 0 6px; }
+.ritmo-conta { margin: 6px 0 0; font-size: 12px; color: var(--texto-suave); }
+.inicial-trilha { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 6px 0; }
+.inicial-trecho { display: grid; gap: 4px; font-size: 13px; }
+.inicial-trecho .barra { display: block; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--texto) 15%, transparent); overflow: hidden; }
+.inicial-trecho .barra i { display: block; height: 100%; background: var(--ambar); }
+.inicial-trecho.ok .barra i { background: var(--verde); }
+#plano-equipe h4 { margin: 8px 0 4px; }
+.farm-linha { display: grid; gap: 2px; }
+.farm-linha small { color: var(--texto-suave); }
+.farm-linha.atual { outline: 2px solid var(--ambar); outline-offset: 2px; border-radius: 8px; }
+.apoie { display: grid; gap: 10px; }
+.apoie-qr { width: 200px; height: 200px; background: #fff; padding: 8px; border-radius: 8px; justify-self: center; }
+.apoie-chave { font-weight: 700; word-break: break-all; }
+.pontos-barras { display: flex; align-items: flex-end; gap: 2px; height: 56px; margin: 8px 0; padding: 4px; border-radius: 8px; background: color-mix(in srgb, var(--texto) 6%, transparent); }
+.pontos-barras i { flex: 1; min-width: 2px; background: var(--ambar); border-radius: 2px 2px 0 0; }
+.pontos-barras i.zero { background: color-mix(in srgb, var(--texto) 15%, transparent); }
+.pontos-canal { display: grid; gap: 4px; }
+.barra-meta { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--texto) 15%, transparent); overflow: hidden; }
+.barra-meta i { display: block; height: 100%; background: var(--verde); }
+.meta-campo { max-width: 140px; }
+.apoie-dado { margin: 0; display: grid; gap: 2px; color: var(--texto-suave); } .apoie-dado b { color: var(--texto); }
+/* Ícone do pokémon na telinha (como no hub): recorte da folha de ícones do jogo */
+.ic-pk { display: inline-block; flex: none; background-repeat: no-repeat; image-rendering: pixelated; vertical-align: middle; }
+.ic-pk-reserva, .ic-pk-bola { background-size: contain; background-position: center; }
+.ic-pk-bola { opacity: .55; transform: scale(.6); }
+.telinha-alvo-linha { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; }
+.telinha-alvo-linha .telinha-alvo { margin: 0; }
+.ic-alvo { filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--tinta) 25%, transparent)); }
+.telinha-feed li { align-items: center; }
+.ic-feed { margin: -4px 4px -4px 0; }

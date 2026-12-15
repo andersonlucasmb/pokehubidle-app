@@ -273,16 +273,18 @@ public class PokeHubPlugin extends Plugin {
     // ---- página de versões do PokeHubIdle no GitHub (aviso de versão nova) ----
 
     static final java.util.regex.Pattern DISCORD_WEBHOOK = java.util.regex.Pattern.compile("^https://(discord|discordapp)\\.com/api/webhooks/\\d{5,30}/[\\w-]{20,100}$");
-    static final java.util.regex.Pattern TELEGRAM_ENVIO = java.util.regex.Pattern.compile("^https://api\\.telegram\\.org/bot\\d{5,15}:[\\w-]{30,60}/sendMessage$");
+    static final java.util.regex.Pattern TELEGRAM_ENVIO = java.util.regex.Pattern.compile("^https://api\\.telegram\\.org/bot\\d{5,15}:[\\w-]{30,60}/(sendMessage|sendPhoto)$");
     static final java.util.regex.Pattern TELEGRAM_CHAT = java.util.regex.Pattern.compile("^https://api\\.telegram\\.org/bot\\d{5,15}:[\\w-]{30,60}/getUpdates\\?[\\w=&%-]{0,120}$");
     static final String ULTIMA_VERSAO = "https://api.github.com/repos/andersonlucasmb/pokehubidle-app/releases/latest";
     static final String PAGINA_VERSOES = "https://github.com/andersonlucasmb/pokehubidle-app/releases";
+    // O link de indicação do autor (Apoie): o único outro endereço que o app abre no navegador.
+    static final String LINK_INDICACAO = "https://pokeidle.io/?ref=HAJ4EJQ";
 
-    // Abre a página de versões no navegador do celular. Só ela: nenhum outro endereço sai daqui.
+    // Abre a página de versões (ou o link de indicação do Apoie) no navegador do celular. Nenhum outro endereço sai daqui.
     @PluginMethod
     public void abrirPagina(PluginCall call) {
         String url = call.getString("url", "");
-        if (!(url.equals(PAGINA_VERSOES) || url.startsWith(PAGINA_VERSOES + "/"))) {
+        if (!(url.equals(PAGINA_VERSOES) || url.startsWith(PAGINA_VERSOES + "/") || url.equals(LINK_INDICACAO))) {
             call.reject("endereço fora da página de versões");
             return;
         }
@@ -581,6 +583,14 @@ public class PokeHubPlugin extends Plugin {
             else LivesNativas.get().fechar(lugar);
             call.resolve();
         });
+    }
+
+    // Memória das lives: no celular os players dividem o processo do WebView com o app, então não há número separado.
+    @PluginMethod
+    public void livesMemoria(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("disponivel", false);
+        call.resolve(r);
     }
 
     @PluginMethod

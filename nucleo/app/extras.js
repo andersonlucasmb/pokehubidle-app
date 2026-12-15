@@ -4,9 +4,12 @@
 // a troca de hunt é sempre você quem faz; mudar automação só pelo seu toque, pelo mesmo comando da tela
 // oficial (auto.set), passando pelo Guardião; bola automática só com VIP.
 
-import { anotarAtividade, naoVistos, nickDoAviso, normalizarAtividade } from '../atividade.js';
+import { anotarAtividade, naoVistos, naoVistosPorConta, nickDoAviso, normalizarAtividade, verConta } from '../atividade.js';
 import { conferirMudanca, estadoAutomacoes, pacoteAutoSet } from '../automacoes.js';
 import { bonusDeXp, bonusNaoIdentificado, custosDaSessao, inventario, painelDaConta, xpDetalhado } from '../conta-extras.js';
+import { curvaConfere, equipeComXpShare, planejarNivel, planejarOuro } from '../planejador.js';
+import { proximaHunt } from '../painel-extras.js';
+import { situacaoDoInicial } from '../inicial.js';
 
 export const CHAVE_ATIVIDADE = 'dados/atividade.json';
 export const HUNT_MELHOR = Object.freeze({ cadaContaMs: 30 * 60_000, ganhoMin: 0.10, reavisoMs: 6 * 3_600_000 });
@@ -58,7 +61,14 @@ export class ExtrasDoApp {
     if (this.at !== antes) { this.atMudou = true; this.ctl.emit('atividade', { novos: naoVistos(this.at) }); }
   }
 
-  atividade() { return { lista: this.at.lista, novos: naoVistos(this.at) }; }
+  atividade(nick = null) { return { lista: nick ? this.at.lista.filter((x) => x.nick === nick) : this.at.lista, novos: naoVistos(this.at), porConta: naoVistosPorConta(this.at) }; }
+
+  /** Os avisos daquela conta foram vistos: o número em cima dela zera. */
+  verConta(nick) {
+    this.at = verConta(this.at, nick, this.ctl.agora());
+    this.atMudou = true;
+    this.ctl.emit('atividade', { novos: naoVistos(this.at) });
+  }
 
   marcarVista() {
     this.at = { ...this.at, vistoEm: this.ctl.agora() };
@@ -104,7 +114,94 @@ export class ExtrasDoApp {
       estoque: inventario(conta, cat, m, horas, agora),
       capturas: (s.capturas ?? []).slice(0, 5).map((c) => ({ em: c.em, nome: c.nome, nivel: c.nivel, shiny: c.shiny })),
       huntMelhor: this.huntMelhor.get(nick) ?? null,
+      inicial: situacaoDoInicial(conta, caca.jogo?.mod?.inicial ?? null, ritmo?.abatesH ?? null),
+      ritmoConta: this.ritmoDaConta(nick),
     };
+  }
+
+  // ---------- Planejar nível e ouro (o mesmo do hub: app/principal.js planejarConta) ----------
+
+  planejar(nick, { alvoTreinador, alvoPokemon, alvoOuro } = {}) {
+    const { hub, caca } = this.ctl;
+    const s = hub.sessoes.get(nick);
+    const conta = s?.conta;
+    if (!conta) return { ok: false, erro: 'esperando o estado do jogo' };
+    const agora = this.ctl.agora();
+    const pk = (conta.pokemons ?? []).find((p) => p.id === conta.activeId);
+    const ritmo = s.resumo().ritmo;
+    const cat = caca.catalogos(nick);
+    const base = caca.xpBaseDaHunt(nick, conta.huntSlug);
+    const bonus = this.bonus(s, cat, base);
+    // Ritmo: abates por hora medidos × XP do abate na hunt × bônus de agora. Sem isso, o XP por hora medido.
+    const porAbates = ritmo?.abatesH > 0 && base?.xp > 0;
+    const xpH = (quem) => (porAbates ? ritmo.abatesH * base.xp * bonus[quem] : ritmo?.[quem === 'treinador' ? 'xpTreinadorH' : 'xpPokemonH'] ?? null);
+    const fins = (quem) => bonus.itens.filter((b) => b.ate && b.quem !== (quem === 'treinador' ? 'pokemon' : 'treinador'));
+    const um = (quem, nivel, xp, xpNivel, xpProximo, alvo) => {
+      if (!curvaConfere(Number(nivel), xpNivel, xpProximo)) return { erro: 'a curva de XP não bateu com o que o jogo mandou; o app não chuta' };
+      const a = Math.max(Number(nivel) + 1, Math.min(5000, Math.floor(Number(alvo) || Number(nivel) + 10)));
+      return { nivel: Number(nivel), alvo: a, ...planejarNivel({ xpAtual: Number(xp), nivelAlvo: a, xpH: xpH(quem), bonus: fins(quem), agora }) };
+    };
+    // XP Share da Equipe: cada um leva a fatia dele do XP do pokémon de batalha.
+    const xpPk = pk ? xpH('pokemon') : null;
+    const equipe = equipeComXpShare(conta, caca.jogo?.mod?.xpShareHeld).map((m) => {
+      const b = { id: m.id, nome: m.nome, nivel: m.nivel, fatia: m.fatia, item: m.item, naCasa: m.naCasa };
+      if (m.naCasa || !(xpPk > 0) || !curvaConfere(m.nivel, m.xpNivel, m.xpProximo)) return b;
+      const xpHm = xpPk * m.fatia;
+      return { ...b, xpH: xpHm, plano: planejarNivel({ xpAtual: m.xp, nivelAlvo: m.nivel + 1, xpH: xpHm, bonus: fins('pokemon'), agora }) };
+    });
+    const horas = s.msOnline(agora) / 3_600_000;
+    const c = custosDaSessao({ metricas: s.metricas, catalogos: cat, horas });
+    return {
+      ok: true,
+      fonte: porAbates ? 'abates' : ritmo ? 'medido' : null,
+      treinador: um('treinador', conta.level, conta.xp, conta.xpNivel, conta.xpProximo, alvoTreinador),
+      pokemon: pk ? um('pokemon', pk.level, pk.xp, pk.xpNivel, pk.xpProximo, alvoPokemon) : null,
+      nomePokemon: pk?.nome ?? null,
+      equipe,
+      ouro: { agora: Number(conta.gold) || 0, ouroH: c.ouroH, custoH: c.custoH, ...planejarOuro({ ouroAgora: conta.gold, alvo: alvoOuro, lucroH: c.lucroH, horasMedidas: horas, agora }) },
+    };
+  }
+
+  /** Para o cartão: quando chegam o próximo nível do treinador e do pokémon e a próxima hunt. */
+  ritmoDaConta(nick) {
+    try {
+      const s = this.ctl.hub.sessoes.get(nick);
+      const conta = s?.conta;
+      if (!conta?.level) return null;
+      const pk = (conta.pokemons ?? []).find((p) => p.id === conta.activeId);
+      const prox = proximaHunt(this.ctl.caca.porConta.get(nick)?.hunts ?? [], conta.level);
+      const um = this.planejar(nick, { alvoTreinador: Number(conta.level) + 1, alvoPokemon: pk ? Number(pk.level) + 1 : undefined });
+      if (!um?.ok) return null;
+      const hunt = prox ? this.planejar(nick, { alvoTreinador: prox.nivel })?.treinador : null;
+      return {
+        treinador: um.treinador?.horas ?? null,
+        pokemon: um.pokemon?.horas ?? null,
+        nomePokemon: um.nomePokemon ?? null,
+        nivelPokemon: pk ? Number(pk.level) + 1 : null,
+        proximaHunt: prox ? { nome: prox.nome, nivel: prox.nivel, horas: hunt?.horas ?? null } : null,
+      };
+    } catch { return null; }
+  }
+
+  // ---------- Meus pokémons para farm ----------
+
+  /** A melhor hunt liberada em XP/h e em ouro/h para o ativo, a equipe e os de maior nível (até 20). */
+  async ranking(nick, aoProgresso = null) {
+    const s = this.ctl.hub.sessoes.get(nick);
+    if (!s?.conta) return { ok: false, erro: 'A conta ainda não mandou o estado do jogo.' };
+    try {
+      const r = await this.ctl.caca.ranking({
+        nick, conta: s.conta, limite: 20,
+        medidor: (slug, pk) => s.ritmoMedido(slug, pk), metricas: s.metricas,
+        aoPokemon: (feitos, total) => aoProgresso?.(feitos, total),
+        aoPasso: () => this.ctl.esperar(0),
+      });
+      if (r.erro) return { ok: false, erro: r.erro };
+      return { ok: true, ...r };
+    } catch (erro) {
+      this.ctl.log(`Meus pokémons para farm: ${erro.message}`);
+      return { ok: false, erro: `Não deu para calcular: ${erro.message}` };
+    }
   }
 
   /** Chance de captura e de shiny na hunt de agora (carrega os dados do jogo na primeira vez). */

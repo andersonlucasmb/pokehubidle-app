@@ -70,7 +70,11 @@ export class EnvioDiscord {
   async postar(url, corpo, imagem = null) {
     try {
       let r;
-      if (imagem) {
+      if (typeof imagem === 'string' && /^https:\/\//.test(imagem)) {
+        // Imagem por endereço público (o sprite do PokeAPI): o próprio Discord busca; nada é baixado aqui.
+        const comFoto = { ...corpo, embeds: corpo.embeds.map((e, i) => (i ? e : { ...e, thumbnail: { url: imagem } })) };
+        r = await this.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(comFoto) });
+      } else if (imagem) {
         const form = new FormData();
         const comFoto = { ...corpo, embeds: corpo.embeds.map((e, i) => (i ? e : { ...e, thumbnail: { url: 'attachment://aviso.png' } })) };
         form.append('payload_json', JSON.stringify(comFoto));

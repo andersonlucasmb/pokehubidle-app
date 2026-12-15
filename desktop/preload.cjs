@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const NOMES = ['abrir', 'enviar', 'fechar', 'userAgent', 'entrar', 'verJogo', 'cofreGuardar', 'cofreLer', 'cofreApagar', 'cofreChaves',
   'armazemLer', 'armazemGravar', 'armazemApagar', 'armazemChaves', 'buscar', 'servico', 'bateria', 'pedirSemOtimizacao',
   'abrirInicioAutomatico', 'abrirAjustesDoApp', 'pedirNotificacoes', 'notificar', 'vpn', 'medicao', 'salvarArquivo', 'abrirPagina',
-  'livesAbrir', 'livesFechar', 'livesLer', 'livesEntrar'];
+  'livesAbrir', 'livesFechar', 'livesLer', 'livesEntrar', 'livesMemoria'];
 
 const ouvintes = {};
 ipcRenderer.on('pokehub:evento', (_e, { nome, dados }) => { for (const f of ouvintes[nome] ?? []) f(dados); });

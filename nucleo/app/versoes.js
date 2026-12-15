@@ -12,6 +12,19 @@ export const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-ap
 // A mais nova primeiro. Toda versão do package.json precisa estar aqui (um teste confere).
 export const NOVIDADES_APP = [
   {
+    versao: '1.4.0',
+    itens: [
+      'Telinha com o desenho do pokémon, como no hub: o que está enfrentando e cada linha das últimas lutas (ícones do próprio jogo).',
+      'Pontos das lives: pontos por dia (7, 30 e 90 dias) e por hora, meta de pontos por canal, o último resgate e, no PC, a memória das lives na barra de baixo.',
+      'Cartão da conta: quando chegam o próximo nível e a próxima hunt, as capturas da sessão e o número de avisos novos (toque para ver só os daquela conta).',
+      'Detalhes da conta: Planejar nível (com a equipe pelo XP Share) e as Habilidades do Inicial (abates até o Ao2 e o TM).',
+      'Onde caçar: Meus pokémons para farm, a melhor hunt de cada pokémon da conta em XP/h e ouro/h, com filtro por elemento.',
+      'Mercado: a linha das últimas 4 semanas nas Tendências e os pokémon travados na Coleção marcados no Precificar.',
+      'Jogo: os próximos baús do Passe e até quando o Passe Premium cobre. Avisos de shiny no Discord e no Telegram com o desenho do pokémon.',
+      'Apoie o PokeHubIdle (Ajustes, ou o botão no topo do PC): Pix com QR Code e o link de indicação.',
+    ],
+  },
+  {
     versao: '1.3.0',
     itens: [
       'Pokémon à venda: a vitrine do Mercado com a nota na evolução final e o ganho na revenda, com filtros e compra só no seu toque.',

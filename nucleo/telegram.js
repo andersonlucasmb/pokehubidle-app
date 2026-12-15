@@ -84,7 +84,10 @@ export class EnvioTelegram {
   async postar({ token, chat, texto, imagem = null }) {
     try {
       let r;
-      if (imagem) {
+      if (typeof imagem === 'string' && /^https:\/\//.test(imagem)) {
+        // Imagem por endereço público (o sprite do PokeAPI): o próprio Telegram busca; nada é baixado aqui.
+        r = await this.fetch(`${API}/bot${token}/sendPhoto`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: String(chat), photo: imagem, caption: texto.slice(0, 1000) }) });
+      } else if (imagem) {
         const form = new FormData();
         form.append('chat_id', String(chat));
         form.append('caption', texto.slice(0, 1000));

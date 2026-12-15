@@ -32,6 +32,7 @@ import { ExtrasDoApp } from './extras.js';
 import { Telinhas } from './telinha.js';
 import { MaisDoApp } from './mais.js';
 import { PrecosDePokemon } from './precos-pk.js';
+import { IconesDoApp } from './icones-app.js';
 import { infoVip } from '../automacoes.js';
 
 export { TIPOS_GALERIA };
@@ -101,6 +102,7 @@ export class Controle extends Emissor {
     this.mais.ligarEventos();
     this.pk = new PrecosDePokemon(this);
     this.pk.ligarEventos();
+    this.icones = new IconesDoApp(this);
   }
 
   log(texto) { this.emit('log', texto); }
@@ -112,7 +114,7 @@ export class Controle extends Emissor {
     h.on('token', (e) => this.emit('token', e));
     h.on('welcome', ({ nick, mensagem }) => {
       this.caca.guardarWelcome(nick, mensagem);
-      this.caca.dadosDoJogo().catch((e) => this.log(`Onde caçar: não consegui baixar os dados do jogo (${e.message})`));
+      this.caca.dadosDoJogo().then(() => this.emit('icones', {})).catch((e) => this.log(`Onde caçar: não consegui baixar os dados do jogo (${e.message})`));
       this.emit('mudou', { nick });
     });
     h.on('evento', ({ nick, evento }) => {
@@ -196,6 +198,7 @@ export class Controle extends Emissor {
   iniciar(contas) {
     this.hub.carregar(contas);
     this.hub.iniciar();
+    this.icones.carregar();
     this.timers.push(
       this.setInterval(() => this.rodada('Reabastecer', () => this.rodadaReabastecer()), 30_000),
       this.setInterval(() => this.rodada('Volta à hunt', () => this.rodadaVoltaHunt()), 2_000),
@@ -205,7 +208,7 @@ export class Controle extends Emissor {
       this.setInterval(() => this.rodada('Leituras do jogo', () => this.rodadaLeiturasDoJogo()), 60_000),
       this.setInterval(() => this.rodada('Galeria', () => this.salvarGaleria()), 60_000),
       this.setInterval(() => this.rodada('Mercado', () => this.mercado.rodada()), 60_000),
-      this.setInterval(() => this.rodada('Lives', () => this.lives.rodada()), 60_000),
+      this.setInterval(() => this.rodada('Lives', async () => { await this.lives.rodada(); await this.lives.salvarPontos(); }), 60_000),
       this.setInterval(() => this.rodada('Hunt melhor', () => this.extras.rodadaHuntMelhor()), 5 * 60_000),
       this.setInterval(() => this.rodada('Atividade', () => this.extras.salvar()), 30_000),
       this.setInterval(() => this.rodada('Histórico', () => { this.mais.rodadaHistorico(); return Promise.all([this.mais.salvar(), this.pk.salvar()]); }), 60_000),
@@ -242,6 +245,7 @@ export class Controle extends Emissor {
     this.mais.rodadaHistorico();
     this.mais.salvar();
     this.pk.salvar();
+    this.lives?.salvarPontos?.();
     this.salvarGaleria();
     this.mercado.salvarPendentes();
     this.lives.encerrar();
@@ -271,6 +275,7 @@ export class Controle extends Emissor {
   // O que o cartão de cada conta mostra.
   cartoes() {
     const agora = this.agora();
+    const novos = this.extras.atividade().porConta;
     return [...this.hub.sessoes.values()].map((s) => {
       const r = s.resumo();
       const c = s.conta ?? {};
@@ -301,6 +306,9 @@ export class Controle extends Emissor {
         vip: s.conta ? infoVip(s.conta, agora) : null,
         estoqueBruto: est ? { pocoes: est.pocoes, bolas: est.bolas } : null,
         telinha: this.telinhas.de(s.nick),
+        capturas: { total: Number(s.metricas?.capturas) || 0, shinies: Number(s.metricas?.shinies) || 0, porH: horas >= 0.05 ? (Number(s.metricas?.capturas) || 0) / horas : null },
+        ritmoConta: this.extras.ritmoDaConta(s.nick),
+        avisosNovos: novos[s.nick] ?? 0,
       };
     });
   }

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; connect-src 'self'; img-src 'self' data: https:; style-src 'self'">
   <title>PokeHubIdle</title>
   <link rel="stylesheet" href="tema.css">
@@ -14,6 +15,7 @@
     <img class="marca" src="emblema.svg" alt="" width="32" height="26">
     <h1>PokeHubIdle</h1>
     <nav id="pilulas" class="pilulas so-largo" aria-label="Conta em foco"></nav>
+    <button id="topo-apoie" type="button" class="so-largo">Apoie</button>
     <button id="topo-adicionar" type="button" class="principal so-largo">Adicionar conta <span id="topo-contagem" translate="no"></span></button>
     <p id="resumo-topo">Carregando…</p>
     <button id="parar-tudo" type="button" class="parar">Parar tudo</button>
@@ -40,6 +42,7 @@
       <details id="bloco-atividade">
         <summary>Atividade <span id="atividade-novos" class="selo" hidden></span></summary>
         <p class="discreto">Os últimos 60 avisos, inclusive os que não chegaram como notificação.</p>
+        <p id="atividade-filtro" class="dica-linha" hidden></p>
         <ol id="atividade-lista" class="atividade"></ol>
       </details>
       </div>
@@ -60,6 +63,18 @@
       <button id="cacar-calcular" type="button" class="principal">Calcular</button>
       <p id="cacar-estado" class="discreto"></p>
       <ol id="cacar-lista" class="hunts"></ol>
+
+      <details id="bloco-farm">
+        <summary>Meus pokémons para farm</summary>
+        <p class="discreto">Para o pokémon que está caçando, os da equipe e os de maior nível (até 20): a melhor hunt liberada em XP/h e em ouro/h, pela mesma conta do Onde caçar. Leva alguns segundos. Para trocar de pokémon, use o jogo.</p>
+        <div class="campos dois">
+          <label>Ordem <select id="farm-ordem"><option value="xp">XP por hora</option><option value="ouro">Ouro por hora</option></select></label>
+          <label>Elemento <select id="farm-tipo"><option value="">Todos</option></select></label>
+        </div>
+        <button id="farm-calcular" type="button">Calcular para a conta escolhida</button>
+        <p id="farm-estado" class="discreto"></p>
+        <ol id="farm-lista" class="historico"></ol>
+      </details>
     </section>
 
     <section id="aba-jogo" class="aba" aria-labelledby="t-jogo" hidden>
@@ -79,7 +94,23 @@
         <button id="lives-entrar-twitch" type="button">Entrar na Twitch</button>
         <button id="lives-entrar-kick" type="button">Entrar na Kick</button>
       </div>
+      <p id="lives-resgate" class="discreto" hidden></p>
       <ul id="lives-lugares" class="regras"></ul>
+      <details id="bloco-pontos">
+        <summary>Pontos por dia</summary>
+        <div class="campos dois">
+          <div class="segmentos" role="radiogroup" aria-label="Período dos pontos" id="pontos-dias">
+            <button type="button" role="radio" data-dias="7" aria-checked="false">7 dias</button>
+            <button type="button" role="radio" data-dias="30" aria-checked="true">30 dias</button>
+            <button type="button" role="radio" data-dias="90" aria-checked="false">90 dias</button>
+          </div>
+          <label>Plataforma <select id="pontos-plataforma"><option value="todas">Twitch e Kick</option><option value="twitch">Twitch</option><option value="kick">Kick</option></select></label>
+        </div>
+        <dl id="pontos-totais" class="visor mini"></dl>
+        <div id="pontos-barras" class="pontos-barras" aria-hidden="true"></div>
+        <ul id="pontos-canais" class="historico"></ul>
+        <p class="discreto">Os pontos que o saldo do chat subiu com o app tocando a live (resgates não descontam). A meta é o saldo que você quer juntar no canal; o app só mostra quanto falta, resgatar é sempre você.</p>
+      </details>
       </section>
 
       <h2 class="sub">Objetivos</h2>
@@ -337,6 +368,30 @@
           <label class="botao-arquivo">Importar<input id="backup-importar" type="file" accept=".json,application/json"></label>
         </div>
       </details>
+      <details id="bloco-apoie">
+        <summary>Apoie o PokeHubIdle</summary>
+        <div class="apoie">
+          <p>O PokeHubIdle é gratuito e feito por um jogador, nas horas vagas. Se ele te poupa tempo no jogo, considere apoiar o projeto: qualquer doação é bem-vinda e ajuda a manter as atualizações.</p>
+          <p class="discreto">Aponte a câmera do app do seu banco para o QR Code ou copie o código. Você escolhe o valor.</p>
+          <img class="apoie-qr" src="apoie-pix.svg" width="200" height="200" alt="QR Code do Pix para apoiar o PokeHubIdle">
+          <p class="apoie-dado">Recebe <b translate="no">Anderson Lucas Moreira</b></p>
+          <p class="apoie-dado">Chave Pix (e-mail) <b class="apoie-chave" id="apoie-chave" translate="no"></b></p>
+          <div class="botoes">
+            <button id="apoie-copiar-codigo" type="button" class="principal">Copiar Pix copia e cola</button>
+            <button id="apoie-copiar-chave" type="button">Copiar a chave</button>
+          </div>
+          <p class="discreto">Confira o nome de quem recebe no app do banco antes de confirmar. Doar não muda nada no app: todas as funções continuam liberadas para todo mundo.</p>
+          <h3>Ainda não joga o PokeIdle?</h3>
+          <p class="discreto">Crie a sua conta pelo link de indicação do autor do app. É outra forma de apoiar, sem gastar nada.</p>
+          <p class="apoie-chave" translate="no">https://pokeidle.io/?ref=HAJ4EJQ</p>
+          <div class="botoes">
+            <button id="apoie-copiar-ref" type="button">Copiar o link</button>
+            <button id="apoie-abrir-ref" type="button">Abrir no navegador</button>
+          </div>
+          <p id="apoie-estado" class="discreto" role="status" aria-live="polite"></p>
+        </div>
+      </details>
+
       <details id="bloco-versao">
         <summary>Versão e novidades</summary>
         <div id="versao-estado" class="dica-linha"></div>
@@ -375,6 +430,7 @@
   <footer id="barra-status" class="barra-status so-largo">
     <button id="status-registro" type="button" class="discreto-btn">Registro do Guardião e do app</button>
     <span id="status-hora" translate="no"></span>
+    <span id="status-memoria" translate="no" hidden></span>
     <span id="status-online"></span>
   </footer>
 
@@ -388,6 +444,22 @@
       <ul id="conta-linhas" class="linhas"></ul>
       <p id="conta-chances" class="discreto"></p>
       <ol id="conta-capturas" class="historico"></ol>
+
+      <section id="conta-inicial" class="inicial" hidden></section>
+
+      <h3>Planejar nível</h3>
+      <div class="campos dois">
+        <label>Treinador até o nível <input id="plano-treinador" type="text" inputmode="numeric"></label>
+        <label><span id="plano-nome-pokemon">Pokémon</span> até o nível <input id="plano-pokemon" type="text" inputmode="numeric"></label>
+      </div>
+      <p id="plano-r-treinador" class="discreto"></p>
+      <p id="plano-r-pokemon" class="discreto"></p>
+      <p id="plano-nota" class="discreto"></p>
+      <div id="plano-equipe" hidden>
+        <h4>Equipe pelo XP Share</h4>
+        <ul id="plano-equipe-lista" class="historico"></ul>
+        <p class="discreto">Os da equipe que não lutam (até 4) levam 5% do XP do pokémon de batalha; segurando o Exp. Share da Loja, 10%. Quem está registrado numa casa fica só com a fatia da casa.</p>
+      </div>
 
       <h3>Planejar a ausência</h3>
       <label class="linha">Vou deixar caçando por (horas) <input id="ausencia-horas" type="text" inputmode="numeric" value="8"></label>

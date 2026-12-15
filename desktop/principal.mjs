@@ -171,9 +171,10 @@ const ENDERECOS_POST = new Set([`${ORIGEM_JOGO}/auth/conta`, `${ORIGEM_JOGO}/idl
 // Aviso de versão nova: a última versão publicada e a página de versões do PokeHubIdle no GitHub.
 const ULTIMA_VERSAO = 'https://api.github.com/repos/andersonlucasmb/pokehubidle-app/releases/latest';
 const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-app/releases';
+const LINK_INDICACAO = 'https://pokeidle.io/?ref=HAJ4EJQ'; // Apoie: o link de indicação do autor
 // Avisos de fora que você configurou: o webhook do seu canal do Discord e o seu bot do Telegram.
 const DISCORD_WEBHOOK = /^https:\/\/(discord|discordapp)\.com\/api\/webhooks\/\d{5,30}\/[\w-]{20,100}$/;
-const TELEGRAM_ENVIO = /^https:\/\/api\.telegram\.org\/bot\d{5,15}:[\w-]{30,60}\/sendMessage$/;
+const TELEGRAM_ENVIO = /^https:\/\/api\.telegram\.org\/bot\d{5,15}:[\w-]{30,60}\/(sendMessage|sendPhoto)$/;
 const TELEGRAM_CHAT = /^https:\/\/api\.telegram\.org\/bot\d{5,15}:[\w-]{30,60}\/getUpdates\?[\w=&%-]{0,120}$/;
 
 const metodos = {
@@ -210,7 +211,7 @@ const metodos = {
   vpn: () => lerVpn(),
   medicao: () => ({ em: Date.now(), bateria: null, carregando: true, bytes: 0, rede: 'wifi' }),
   abrirPagina: async ({ url }) => {
-    if (!(url === PAGINA_VERSOES || String(url).startsWith(`${PAGINA_VERSOES}/`))) throw new Error('endereço fora da página de versões');
+    if (!(url === PAGINA_VERSOES || String(url).startsWith(`${PAGINA_VERSOES}/`) || url === LINK_INDICACAO)) throw new Error('endereço fora da página de versões');
     await shell.openExternal(url);
     return {};
   },
@@ -230,6 +231,16 @@ const metodos = {
     return { json: JSON.stringify(r ?? null) };
   },
   livesEntrar: ({ plataforma }) => entrarNaLive(plataforma === 'twitch' ? 'twitch' : 'kick').then(() => ({})),
+  // Memória das janelas de live (player e chat), somada por plataforma, em MB. Só leitura.
+  livesMemoria: () => {
+    const porPid = new Map(app.getAppMetrics().map((m) => [m.pid, (m.memory?.workingSetSize ?? 0) / 1024]));
+    const r = { twitch: 0, kick: 0, lugares: 0 };
+    for (const l of lives.values()) {
+      for (const w of [l.player, l.chat]) if (w && !w.isDestroyed()) r[l.plataforma] += porPid.get(w.webContents.getOSProcessId()) ?? 0;
+      r.lugares++;
+    }
+    return { twitch: Math.round(r.twitch), kick: Math.round(r.kick), lugares: r.lugares, disponivel: true };
+  },
 };
 export const NOMES_DA_PONTE = Object.keys(metodos);
 

@@ -245,6 +245,7 @@ export class PrecosDePokemon {
     const mod = this.jogo?.mod;
     const especies = this.jogo?.especies;
     if (!especies) return { ok: false, erro: 'O catálogo do jogo ainda está carregando. Tente de novo em alguns segundos.' };
+    const travados = new Set((conta.automation?.pokemonTravado ?? []).map(Number)); // na Coleção: destrave no jogo antes de anunciar
     const fora = { lendario: 0, inicial: 0, nivel: 0, nota: 0 };
     const aptos = [];
     for (const p of Array.isArray(conta.pokemons) ? conta.pokemons : []) {
@@ -276,7 +277,7 @@ export class PrecosDePokemon {
       } catch { /* sem evolução */ }
       return {
         id: p.id, nome: p.nome ?? especies.get(speciesId)?.name ?? `#${speciesId}`, speciesId, shiny: !!p.shiny, nivel: Number(p.level) || null, nota,
-        papel: p.id === conta.activeId ? 'ativo' : p.slot != null ? 'equipe' : null,
+        papel: p.id === conta.activeId ? 'ativo' : p.slot != null ? 'equipe' : travados.has(Number(p.id)) ? 'colecao' : null,
         precoLido: !!c, filaPos: c ? null : filas.get(k) ?? null,
         gold: bloco(av?.gold, 'gold', somar), orb: bloco(av?.orb, 'orb', somar),
         raridade: av?.raridade ?? null, vendas: av?.vendas ?? 0, extrasValor: valorExtras, evolucao,

@@ -151,6 +151,7 @@ export const livesNativas = {
     try { return JSON.parse(r.json); } catch { return null; }
   },
   entrar: (plataforma) => ponte().livesEntrar({ plataforma }),
+  memoria: () => ponte().livesMemoria(),
 };
 
 // ---------- o resto da ponte ----------
