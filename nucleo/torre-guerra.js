@@ -53,7 +53,8 @@ export function relogioDaTorre(torre, agora = Date.now()) {
   if (torre.usadaHoje && !virouDepois) {
     return { nome: 'Torre: entrada de hoje usada', ate: torre.proximaVirada, pronto: false, detalhe: torre.hoje?.andarMax ? `chegou ao andar ${torre.hoje.andarMax}` : 'renova às 18:00 de Brasília' };
   }
-  const detalhe = [`${torre.tokens} Boss Token${torre.tokens === 1 ? '' : 's'}`, torre.recordeSemana ? `recorde da semana: andar ${torre.recordeSemana.andar}` : ''].filter(Boolean).join(' · ');
+  const rec = torre.recordeSemana;
+  const detalhe = [`${torre.tokens} Boss Token${torre.tokens === 1 ? '' : 's'}`, rec ? `recorde da semana: andar ${rec.andar}${rec.posicao ? ` (${rec.posicao}º no ranking)` : ''}` : '', 'lá dentro nada cura: entre com o time cheio'].filter(Boolean).join(' · ');
   return { nome: 'Torre: entrada disponível', ate: null, pronto: true, detalhe };
 }
 
@@ -94,6 +95,30 @@ export function resumoDaGuerra(pvp, guildId, agora = Date.now()) {
 }
 
 export const precisaPedirGuerra = (g, agora = Date.now()) => !g || agora - n(g.em) >= INTERVALO_GUERRA_MS;
+
+/** O relógio da próxima Guerra de Guilds (só leitura): quando é, se a guild está inscrita e a posição. */
+export function relogioDaGuerra(g, agora = Date.now()) {
+  if (!g?.proximaEm || g.proximaEm <= agora - 60_000) return null;
+  const detalhe = [g.inscrita ? 'inscrita' : 'não inscrita', g.posicao ? `${g.posicao}º de ${g.inscritas} (corte: ${g.vagas})` : null,
+    g.ultima?.lutou && g.ultima.pos ? `última: ${g.ultima.pos}º de ${g.ultima.total}` : null].filter(Boolean).join(' · ');
+  return { nome: 'Guerra de Guilds', ate: g.proximaEm, pronto: false, alerta: !!g.foraDoCorte, detalhe };
+}
+
+// Campos que o hub já usa em cada resposta. O resto (o jogo pode ter mandado coisa nova num update, como o time
+// de 15 da guerra ou os prêmios da Torre) vai para o registro só pelo NOME, nunca pelo valor, para conferir.
+export const CAMPOS_CONHECIDOS = Object.freeze({
+  torre: ['ligada', 'usadaHoje', 'ativa', 'proximaVirada', 'tokens', 'hoje', 'recordeSemana'],
+  pvp: ['vagas', 'registradas', 'minhaRegistrada', 'autoRegistro', 'proximoEm', 'ultima'],
+  anuncio: ['id', 'tipo', 'estado', 'ficha', 'preco', 'moeda', 'qtd', 'vendedor', 'vendedorId', 'compravelEm'],
+});
+export const ROTULO_CAMPOS = Object.freeze({ torre: 'Torre Eterna', pvp: 'Guerra de Guilds', anuncio: 'vitrine do Mercado' });
+
+/** Nomes dos campos de `obj` que o hub ainda não usa (no máximo 20, só nomes simples). */
+export function camposNovos(obj, conhecidos = []) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return [];
+  const sabidos = new Set(conhecidos);
+  return Object.keys(obj).filter((k) => !sabidos.has(k) && /^[A-Za-z_][\w]{0,39}$/.test(k)).sort().slice(0, 20);
+}
 
 /** Aviso da guerra para o painel (ou null). */
 export function avisoDaGuerra(g) {

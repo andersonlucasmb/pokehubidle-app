@@ -2,7 +2,7 @@
 // Chocadeira (shared/chocadeira.mjs: { total, ovos: [{ slot, ovo, inicio, fim, luz }] }), boosts da loja,
 // VIP, Boost da Guild, evento, bônus das lives, dia sazonal, a arena de boss e a entrada do dia da Torre Eterna.
 
-import { relogioDaTorre } from './torre-guerra.js';
+import { relogioDaGuerra, relogioDaTorre } from './torre-guerra.js';
 
 const NOMES_BOOST = { xp: 'XP Boost', pokexp: 'XP Boost Pokémon', captura: 'Capture Boost', shiny: 'Shiny Boost', loot: 'Loot Boost' };
 const NOMES_BONUS_LIVE = { xp: 'XP', captura: 'Captura', shiny: 'Shiny' };
@@ -16,7 +16,7 @@ const n = (v) => Number(v) || 0;
  * Lista de relógios: [{ grupo, nome, ate, pronto, detalhe }]. `ovos`: Map ou objeto id -> { nome } (do jogo).
  * Pronto = já pode recolher (ovo). Relógios vencidos de bônus não entram.
  */
-export function relogiosDaConta(conta, { ovos = OVOS_PADRAO, torre = null } = {}, agora = Date.now()) {
+export function relogiosDaConta(conta, { ovos = OVOS_PADRAO, torre = null, guerra = null } = {}, agora = Date.now()) {
   const c = conta ?? {};
   const lista = [];
   const nomeOvo = (id) => (ovos instanceof Map ? ovos.get(id)?.nome : ovos[id]?.nome) ?? `Ovo ${id}`;
@@ -74,6 +74,9 @@ export function relogiosDaConta(conta, { ovos = OVOS_PADRAO, torre = null } = {}
   // Torre Eterna: entrada do dia (consultada pelo hub com torre.info; renova às 18:00 de Brasília)
   const rt = relogioDaTorre(torre, agora);
   if (rt) lista.push({ grupo: 'Torre', ...rt });
+  // Guerra de Guilds: a próxima (só leitura; o hub nunca inscreve nem escala a guild)
+  const rg = relogioDaGuerra(guerra, agora);
+  if (rg) lista.push({ grupo: 'Guild', ...rg });
 
   // Prontos primeiro, depois o que acaba antes.
   return lista.sort((a, b) => (b.pronto - a.pronto) || ((a.ate ?? Infinity) - (b.ate ?? Infinity)));

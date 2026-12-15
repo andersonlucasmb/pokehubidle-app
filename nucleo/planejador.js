@@ -94,3 +94,15 @@ export function planejarOuro({ ouroAgora, alvo, lucroH, horasMedidas = 0, agora 
   const horas = falta / lucroH;
   return { falta, lucroH, horas, chegaEm: Math.round(agora + horas * 3_600_000) };
 }
+
+/**
+ * Quanto um boost de XP encurta a subida (só conta; o hub nunca compra boost). Os bônus de XP do jogo somam:
+ * com o multiplicador de agora `mult` (1,8 = +80%), um boost de +`pct`% vira mult + pct/100.
+ */
+export function horasComBoost(horas, mult, pct) {
+  const h = Number(horas);
+  const p = Number(pct);
+  if (!(h > 0) || !(p > 0)) return null;
+  const m = Number(mult) > 0 ? Number(mult) : 1;
+  return (h * m) / (m + p / 100);
+}

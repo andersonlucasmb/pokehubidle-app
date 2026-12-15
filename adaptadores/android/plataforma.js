@@ -13,6 +13,16 @@ const ponte = () => {
 };
 
 export const noAndroid = () => !!globalThis.Capacitor?.Plugins?.PokeHub;
+/** Versão de PC (Electron): o preload marca a plataforma. */
+export const noPc = () => globalThis.Capacitor?.plataforma === 'pc';
+
+// Só no PC: CPU e memória por parte e o relatório flutuante.
+export const pc = {
+  monitor: () => ponte().monitor(),
+  flutuante: (ligado) => ponte().flutuante({ ligado: !!ligado }),
+  flutuanteDados: (linhas) => ponte().flutuanteDados({ linhas }),
+  aoFecharFlutuante: (fn) => ponte().addListener('flutuante', fn),
+};
 
 // ---------- conexão com o jogo (interface igual à do pacote ws) ----------
 
@@ -152,6 +162,18 @@ export const livesNativas = {
   },
   entrar: (plataforma) => ponte().livesEntrar({ plataforma }),
   memoria: () => ponte().livesMemoria(),
+  // Leituras feitas pelo lado nativo (no celular continuam com o app minimizado). No PC: { nativo: false }.
+  async fila(pegarBau) {
+    const r = await ponte().livesFila({ pegarBau: !!pegarBau });
+    if (!r?.nativo) return null;
+    return (Array.isArray(r.leituras) ? r.leituras : []).map((x) => {
+      let dados = null;
+      try { dados = JSON.parse(x.json); } catch { dados = null; }
+      return { lugar: Number(x.lugar), plataforma: x.plataforma, canal: x.canal, em: Number(x.em) || Date.now(), r: dados };
+    });
+  },
+  fundo: () => ponte().livesFundo(),
+  pedirFundo: () => ponte().livesPedirFundo(),
 };
 
 // ---------- o resto da ponte ----------

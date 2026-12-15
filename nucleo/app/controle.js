@@ -33,6 +33,7 @@ import { Telinhas } from './telinha.js';
 import { MaisDoApp } from './mais.js';
 import { PrecosDePokemon } from './precos-pk.js';
 import { IconesDoApp } from './icones-app.js';
+import { VendaNpcAuto } from '../venda-npc.js';
 import { infoVip } from '../automacoes.js';
 
 export { TIPOS_GALERIA };
@@ -43,6 +44,9 @@ export const CHAVES = Object.freeze({
   avisados: 'prefs/avisados.json',
   galeria: 'dados/galeria.json',
 });
+
+// O que roda no celular (modo enxuto): o farm das contas, as lives, o reabastecer e o essencial para avisos e Termos.
+export const RODADAS_DO_ENXUTO = new Set(['Reabastecer', 'Volta à hunt', 'Avisos', 'Lives', 'Atividade', 'Leituras do jogo']);
 
 // Tipos de aviso que fazem sentido no app agora (os de lives, mercado e afins chegam depois).
 export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'chocadeira', 'evento', 'prey', 'passe', 'termos', 'mensagem', 'voto', 'inicial', 'mercado', 'compra', 'venda', 'melhorHunt', 'objetivos'];
@@ -63,8 +67,11 @@ export class Controle extends Emissor {
    * armazem: { ler, gravar, apagar, chaves } da plataforma · buscar: fetch da plataforma (dados do jogo)
    * config: montarConfig(...) · relogio: { agora, setInterval, clearInterval } (os testes trocam)
    */
-  constructor({ armazem, buscar, config, relogio = {}, plataformaLives = null, principal = null }) {
+  constructor({ armazem, buscar, config, relogio = {}, plataformaLives = null, principal = null, enxuto = false }) {
     super();
+    // Enxuto (o APK no celular): só o farm das contas, as lives, o reabastecer e o Onde caçar. As rodadas de
+    // mercado, galeria, histórico, venda ao NPC, Passe, chocadeira e hunt melhor não rodam (o PC mantém tudo).
+    this.enxuto = !!enxuto;
     this.armazem = armazem;
     this.buscar = buscar;
     this.principal = principal ?? (() => [...this.hub.sessoes.keys()][0] ?? null);
@@ -103,6 +110,7 @@ export class Controle extends Emissor {
     this.pk = new PrecosDePokemon(this);
     this.pk.ligarEventos();
     this.icones = new IconesDoApp(this);
+    this.vendaNpc = new VendaNpcAuto();
   }
 
   log(texto) { this.emit('log', texto); }
@@ -181,8 +189,9 @@ export class Controle extends Emissor {
     try { await this.armazem.gravar(CHAVES.prefs, JSON.stringify(this.prefs)); } catch (e) { this.log(`Preferências: não gravou (${e.message})`); }
   }
 
-  async mudarPrefs({ avisosLigado, tipo, tipoLigado, voltaHunt, chocadeira, passe } = {}) {
+  async mudarPrefs({ avisosLigado, tipo, tipoLigado, voltaHunt, chocadeira, passe, vendaNpc } = {}) {
     const p = structuredClone(this.prefs);
+    if (vendaNpc !== undefined) p.vendaNpc = { ...p.vendaNpc, ...vendaNpc };
     if (chocadeira !== undefined) p.chocadeira = { ligado: !!chocadeira };
     if (passe !== undefined) p.passe = { ligado: !!passe };
     if (avisosLigado !== undefined) p.avisos.ligado = !!avisosLigado;
@@ -204,6 +213,7 @@ export class Controle extends Emissor {
       this.setInterval(() => this.rodada('Volta à hunt', () => this.rodadaVoltaHunt()), 2_000),
       this.setInterval(() => this.rodada('Avisos', () => this.rodadaAvisos()), 30_000),
       this.setInterval(() => this.rodada('Chocadeira', () => this.rodadaChocadeira()), 5_000),
+      this.setInterval(() => this.rodada('Venda ao NPC', () => this.rodadaVendaNpc()), 3_000),
       this.setInterval(() => this.rodada('Passe', () => this.rodadaPasse()), 10_000),
       this.setInterval(() => this.rodada('Leituras do jogo', () => this.rodadaLeiturasDoJogo()), 60_000),
       this.setInterval(() => this.rodada('Galeria', () => this.salvarGaleria()), 60_000),
@@ -218,6 +228,7 @@ export class Controle extends Emissor {
 
   rodada(nome, f) {
     if (this.parado && RODADAS_COM_ACAO.has(nome)) return;
+    if (this.enxuto && !RODADAS_DO_ENXUTO.has(nome)) return;
     try {
       const r = f();
       if (r?.catch) r.catch((e) => this.log(`${nome}: ${e.message}`));
@@ -307,7 +318,7 @@ export class Controle extends Emissor {
         estoqueBruto: est ? { pocoes: est.pocoes, bolas: est.bolas } : null,
         telinha: this.telinhas.de(s.nick),
         capturas: { total: Number(s.metricas?.capturas) || 0, shinies: Number(s.metricas?.shinies) || 0, porH: horas >= 0.05 ? (Number(s.metricas?.capturas) || 0) / horas : null },
-        ritmoConta: this.extras.ritmoDaConta(s.nick),
+        ritmoConta: this.enxuto ? null : this.extras.ritmoDaConta(s.nick),
         avisosNovos: novos[s.nick] ?? 0,
       };
     });
@@ -317,7 +328,7 @@ export class Controle extends Emissor {
 
   relogios(s, agora = this.agora()) {
     try {
-      return relogiosDaConta(s.conta, { ovos: this.caca.jogo?.mod?.chocadeira?.OVO_POR_ID, torre: s.torre }, agora)
+      return relogiosDaConta(s.conta, { ovos: this.caca.jogo?.mod?.chocadeira?.OVO_POR_ID, torre: s.torre, guerra: s.conta?.guild?.id != null ? s.guerra : null }, agora)
         .filter((r) => (r.ate || r.pronto || r.livre) && r.grupo !== 'Lives' && r.nome !== 'VIP')
         .sort((a, b) => (b.pronto - a.pronto) || (!!b.livre - !!a.livre) || ((a.ate ?? Infinity) - (b.ate ?? Infinity)));
     } catch { return []; }
@@ -377,6 +388,31 @@ export class Controle extends Emissor {
     }
   }
 
+  // Venda ao NPC dos pokémon parados no Depot (desligada por padrão; as mesmas proteções do hub: nunca a equipe,
+  // o ativo, o inicial, a Coleção, quem segura item nem os especiais que o jogo pede confirmação).
+  notaDoPokemon(pk) {
+    if (Number.isFinite(Number(pk?.nota)) && pk.nota !== null) return Number(pk.nota);
+    const mod = this.caca.jogo?.mod;
+    const esp = this.caca.jogo?.especies?.get?.(Number(pk?.speciesId));
+    if (!mod?.nota?.notaDePokemon || !esp) return null;
+    try { const n = mod.nota.notaDePokemon(pk, esp); return Number.isFinite(n) ? n : null; } catch { return null; }
+  }
+
+  rodadaVendaNpc() {
+    if (this.prefs.vendaNpc?.ligado !== true) return;
+    for (const [nick, s] of this.hub.sessoes) {
+      const r = this.vendaNpc.passo(nick, s.conta, {
+        ligado: true, podeAgir: s.status === 'online', nota: (pk) => this.notaDoPokemon(pk), notaLimite: this.prefs.vendaNpc.notaLimite, mod: this.caca.jogo?.mod, agora: this.agora(),
+      });
+      if (!r) continue;
+      if (r.enviar) {
+        const d = this.hub.comando(nick, r.enviar);
+        if (!d.ok) this.vendaNpc.estado(nick).pendente = null;
+        this.log(d.ok ? `${nick}: ${r.log}` : `${nick}: não deu para ${r.log} (${d.motivo})`);
+      } else if (r.parou) this.log(`${nick}: venda ao NPC parada (${r.parou})`);
+    }
+  }
+
   // Resgate grátis do prêmio do dia: só se você ligar (o Premium nunca é comprado).
   rodadaPasse() {
     for (const [nick, s] of this.hub.sessoes) {
@@ -396,17 +432,17 @@ export class Controle extends Emissor {
     const agora = this.agora();
     for (const s of this.hub.sessoes.values()) {
       if (s.status !== 'online' || !s.conta) continue;
-      if (precisaPedirTorre(s.torre, agora) && (!s.torrePedidaEm || agora - s.torrePedidaEm > 5 * 60_000)) {
+      if (!this.enxuto && precisaPedirTorre(s.torre, agora) && (!s.torrePedidaEm || agora - s.torrePedidaEm > 5 * 60_000)) {
         s.torrePedidaEm = agora;
         this.hub.comando(s.nick, { t: 'torre.info' });
-      } else if (s.conta.guild?.id != null && precisaPedirGuerra(s.guerra, agora) && (!s.guerraPedidaEm || agora - s.guerraPedidaEm > 15 * 60_000)) {
+      } else if (!this.enxuto && s.conta.guild?.id != null && precisaPedirGuerra(s.guerra, agora) && (!s.guerraPedidaEm || agora - s.guerraPedidaEm > 15 * 60_000)) {
         s.guerraPedidaEm = agora;
         this.hub.comando(s.nick, { t: 'guild.pvp.info', forca: 1 });
       } else if (precisaLerTermos(s.termos, agora) && (!s.termosLidosEm || agora - s.termosLidosEm > 30 * 60_000)) {
         s.termosLidosEm = agora;
         await s.lerTermos({ fetch: this.buscar }).catch((e) => this.log(`${s.nick}: não consegui conferir os Termos (${e.message})`));
       }
-      if (precisaConsultarVoto(this.votos[s.nick], agora) && agora - (this.votoConsultadoEm[s.nick] ?? 0) >= 5 * 60_000) {
+      if (!this.enxuto && precisaConsultarVoto(this.votos[s.nick], agora) && agora - (this.votoConsultadoEm[s.nick] ?? 0) >= 5 * 60_000) {
         this.votoConsultadoEm[s.nick] = agora;
         try {
           const d = await s.lerVoto({ fetch: this.buscar });
@@ -465,7 +501,7 @@ export class Controle extends Emissor {
     if (!s?.conta) return { ok: false, erro: 'A conta ainda não mandou o estado do jogo.' };
     try {
       const r = await this.caca.consultar({
-        nick, conta: s.conta, ordem: ['ouro', 'shiny'].includes(ordem) ? ordem : 'xp',
+        nick, conta: s.conta, ordem: ['ouro', 'shiny', 'outland'].includes(ordem) ? ordem : 'xp',
         medidor: (slug, pk) => s.ritmoMedido(slug, pk),
         metricas: s.metricas,
         aoPasso: async (feitas, total) => { aoProgresso?.(feitas / total); await this.esperar(0); },
@@ -645,6 +681,7 @@ export class Controle extends Emissor {
     const sessoes = [...this.hub.sessoes.values()];
     const mod = this.caca.jogo?.mod;
     return condicoesDoHub({ contas, extras, agora, ...this.mercado.condicoes() })
+      .concat(this.pk.condicoes())
       .concat(lembretesDoDia({
         contas: sessoes.filter((x) => x.status === 'online').map((x) => ({ nick: x.nick, nivel: x.conta?.level, tipoDoDia: x.conta?.diaSazonal?.tipo, passeUltimo: x.conta?.passe?.ultimo, passeDegrau: x.conta?.passe?.degrau })),
         agora,

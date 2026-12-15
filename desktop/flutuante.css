@@ -1,0 +1,7 @@
+html, body { margin: 0; background: #1d1a2b; color: #f3ecd9; font: 13px/1.35 system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+body { padding: 8px 10px; -webkit-app-region: drag; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+li.titulo { font-weight: 700; color: #ffd25e; }
+li.alerta { color: #ff8a7a; }
+li.discreto { color: #b9b1c9; font-size: 12px; }

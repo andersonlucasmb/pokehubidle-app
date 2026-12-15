@@ -12,6 +12,18 @@ export const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-ap
 // A mais nova primeiro. Toda versão do package.json precisa estar aqui (um teste confere).
 export const NOVIDADES_APP = [
   {
+    versao: '1.5.0',
+    itens: [
+      'Celular (APK) enxuto: só as contas caçando, as lives, o reabastecer de poções e bolas e o Onde caçar. Mercado, finanças, galeria e o resto continuam na versão de PC, que mantém tudo.',
+      'Lives no celular mais leves (chat sem imagens e sem a lista de mensagens, player sem desenhar o vídeo) e contando com o app minimizado: o próprio Android lê o saldo a cada minuto e o app conta tudo quando volta. Para isso, permita \"Sobrepor a outros apps\" em Lives.',
+      'Onde caçar: a ordem Outland (drops raros por hora, com o nível da sua Outland), o risco de cada hunt e o ícone dos pokémon nas listas.',
+      'Lives: \"sou sub ★\" (esses canais vêm primeiro no Automático) e os bônus do PokeIdle que o saldo já paga, com o maior pacote de horas.',
+      'No PC: aviso de pokémon da vitrine (por ganho ou nota final) que abre a compra, busca por nome ou vendedor, Bolsa (NPC ou Mercado?), quanto um boost de XP encurta a subida e a venda ao NPC do Depot (opcional, desligada).',
+      'No PC: Monitor de CPU e memória por parte, relatório flutuante sempre por cima e atalhos de teclado (F1 mostra a lista).',
+      'Relógios da Guerra de Guilds e da Torre (posição no ranking e \"lá dentro nada cura\"). Quando o jogo manda campos novos, o registro anota só os nomes, para a próxima versão.',
+    ],
+  },
+  {
     versao: '1.4.0',
     itens: [
       'Telinha com o desenho do pokémon, como no hub: o que está enfrentando e cada linha das últimas lutas (ícones do próprio jogo).',

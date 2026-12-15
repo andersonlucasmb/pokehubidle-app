@@ -6,7 +6,7 @@ import { infoVip } from './automacoes.js';
 import { Emissor } from './emissor.js';
 import * as P from './protocolo.js';
 import { contarEvento, criarMescla, metricasNovas, ritmo } from './metricas.js';
-import { ehTorre, limparTorre, resumoDaGuerra } from './torre-guerra.js';
+import { CAMPOS_CONHECIDOS, ROTULO_CAMPOS, camposNovos, ehTorre, limparTorre, resumoDaGuerra } from './torre-guerra.js';
 
 // Situações em que o hub NÃO reconecta sozinho.
 const SEM_RECONEXAO = new Set([
@@ -237,6 +237,7 @@ export class Sessao extends Emissor {
         if (m.aba === 'itens') this.emit('mercado', { nick: this.nick, resumo: m.resumo ?? {}, medias: m.medias ?? {}, em: this.agora() });
         // Tabela de Preços (market.historicoGlobal): vendas reais de pokémon dos últimos 30 dias.
         // Vitrine de pokémon (market.listar): anúncios abertos, uma página por vez.
+        if (m.aba === 'vitrine' && Array.isArray(m.linhas)) this.anotarCampos('anuncio', m.linhas[0]);
         if (m.aba === 'vitrine') this.emit('mercadoVitrine', { nick: this.nick, pagina: Number(m.pagina) || 0, total: Number(m.total) || 0, porPagina: Number(m.porPagina) || 24, linhas: Array.isArray(m.linhas) ? m.linhas : [] });
         if (m.aba === 'historicoGlobal') this.emit('mercadoHistorico', { nick: this.nick, seq: m.seq ?? null, pagina: m.pagina ?? 0, temMais: !!m.temMais, linhas: Array.isArray(m.linhas) ? m.linhas : [] });
         // Cotação do "Comprar em quantidade" (market.cotarLote): para a compra pelo hub.
@@ -253,10 +254,12 @@ export class Sessao extends Emissor {
       case 'torre':
         // Resposta da consulta da Torre (torre.info): só leitura, para o relógio da entrada do dia.
         this.torre = limparTorre(m, this.agora()) ?? this.torre ?? null;
+        this.anotarCampos('torre', m.info);
         return;
       case 'guild':
         // Resposta do painel da Guerra de Guilds (guild.pvp.info): posição da guild e corte das 64.
         if (m.pvp) this.guerra = resumoDaGuerra(m.pvp, this.conta?.guild?.id ?? null, this.agora());
+        if (m.pvp) this.anotarCampos('pvp', m.pvp);
         return;
       case 'batalha':
         for (const e of Array.isArray(m.ev) ? m.ev : []) {
@@ -470,6 +473,18 @@ export class Sessao extends Emissor {
   moedasInicioDe(c) {
     if (!this.moedasInicio && c.gold != null) this.moedasInicio = { ouro: Number(c.gold) || 0, gemas: Number(c.orbs) || 0, diamantes: Number(c.diamonds) || 0 };
     return this.moedasInicio ?? null;
+  }
+
+  // Campos que o jogo mandou e o hub ainda não usa: uma linha no registro por tipo de resposta, só com os NOMES
+  // (nunca os valores), para conferir o que veio num update do jogo.
+  anotarCampos(onde, obj) {
+    const novos = camposNovos(obj, CAMPOS_CONHECIDOS[onde]);
+    if (!novos.length) return;
+    this.camposVistos ??= new Set();
+    const chave = `${onde}:${novos.join(',')}`;
+    if (this.camposVistos.has(chave)) return;
+    this.camposVistos.add(chave);
+    this.emit('log', `${this.nick}: a resposta da ${ROTULO_CAMPOS[onde] ?? onde} trouxe campos que o hub ainda não usa: ${novos.join(', ')} (só os nomes)`);
   }
 
   resumo() {

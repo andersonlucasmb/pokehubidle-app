@@ -8,9 +8,13 @@ import { VarreduraPotencial, ehOutland, especiesParaPrecos, ganhoDoAnuncio, norm
 import { extrasDoPokemon, sugestaoDeAnuncio, tendenciaDaEspecie, valorDosExtras } from '../precificador.js';
 import { notaDaCaptura } from '../conta-extras.js';
 import { pedidoDoAnuncio } from '../compras.js';
+import { condicoesDaVitrine } from '../avisos.js';
 import { PRECO_PISO } from '../mercado.js';
 
-export const CHAVES_PK = Object.freeze({ precos: 'dados/mercado-pokemon.json', vitrine: 'dados/mercado-potencial.json' });
+export const CHAVES_PK = Object.freeze({ precos: 'dados/mercado-pokemon.json', vitrine: 'dados/mercado-potencial.json', alerta: 'prefs/alerta-vitrine.json' });
+export const ALERTA_PADRAO = Object.freeze({ ligado: false, ganhoOuro: null, ganhoGemas: null, notaFinal: null });
+const numOuNulo = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v));
+export const normalizarAlerta = (a = {}) => ({ ligado: a?.ligado === true, ganhoOuro: numOuNulo(a?.ganhoOuro), ganhoGemas: numOuNulo(a?.ganhoGemas), notaFinal: numOuNulo(a?.notaFinal) });
 export const INTERVALO_PK_MS = 5_000;
 export const INTERVALO_POR_CONTA_MS = 10_000;
 const VALIDADE_PRECOS_PK = 60 * 60_000; // relê a espécie depois de 1 h
@@ -41,6 +45,7 @@ export class PrecosDePokemon {
     this.ordem = 'nota';
     this.ultimaLeituraPorConta = new Map();
     this.mudou = { precos: false, vitrine: false };
+    this.alerta = { ...ALERTA_PADRAO };
   }
 
   get jogo() { return this.ctl.caca.jogo; }
@@ -50,6 +55,7 @@ export class PrecosDePokemon {
     const a = this.ctl.armazem;
     this.cache = (await lerJson(a, CHAVES_PK.precos, {})) ?? {};
     try { this.potencial.carregar(await lerJson(a, CHAVES_PK.vitrine, null)); } catch { /* primeira vez */ }
+    this.alerta = normalizarAlerta(await lerJson(a, CHAVES_PK.alerta, {}));
   }
 
   ligarEventos() {
@@ -147,6 +153,25 @@ export class PrecosDePokemon {
     const filas = this.posicoesNaFila();
     const lista = ordenarVitrine([...this.potencial.anuncios.values()].map((x) => this.anuncioComGanho(x, filas)), this.ordem).slice(0, n);
     return { ok: true, lista, resumo: this.potencial.resumo(), filtro: this.potencial.filtro, ordem: this.ordem, ligado: this.ligado, motivo: this.potencial.motivo ?? this.motivo ?? null };
+  }
+
+  /** Aviso de pokémon da vitrine (por ganho na revenda ou nota na forma final). Desligado até você ligar. */
+  async salvarAlerta(alerta) {
+    this.alerta = normalizarAlerta(alerta);
+    try { await this.ctl.armazem.gravar(CHAVES_PK.alerta, JSON.stringify(this.alerta)); } catch (e) { this.ctl.log(`Mercado: não gravou o aviso da vitrine (${e.message})`); }
+    return this.alerta;
+  }
+
+  condicoes() {
+    if (!this.alerta.ligado || !this.ligado) return [];
+    const filas = this.posicoesNaFila();
+    return condicoesDaVitrine([...this.potencial.anuncios.values()].map((x) => this.anuncioComGanho(x, filas)).filter((x) => !x.daCasa), this.alerta);
+  }
+
+  /** Um anúncio da vitrine pelo id (para a compra aberta por um aviso). */
+  anuncio(id) {
+    const x = this.potencial.anuncios.get(id) ?? this.potencial.anuncios.get(Number(id));
+    return x ? this.anuncioComGanho(x, this.posicoesNaFila()) : null;
   }
 
   mudarOrdem(ordem) { if (ORDENS_VITRINE.includes(ordem)) this.ordem = ordem; return this.vitrine(); }

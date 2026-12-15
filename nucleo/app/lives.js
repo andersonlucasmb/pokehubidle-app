@@ -7,6 +7,7 @@ import { distribuirLives } from '../lives-regras.js';
 import { lerSaldo } from '../pontos.js';
 import { diaLocal, limparPorDia, resumoDoPeriodo, somarGanho } from '../pontos-dia.js';
 import { definirMeta, normalizarMetas, progressoDaMeta, resgateNoSaldo } from '../painel-extras.js';
+import { previsaoDeResgate } from '../recompensas.js';
 
 export const CHAVE_LIVES = 'lives/config.json';
 export const CHAVE_PONTOS = 'lives/pontos-dia.json'; // { dia: { 'twitch:canal': [pontos, baús] } }, 120 dias
@@ -47,6 +48,7 @@ export class LivesDoApp {
     this.metas = {};
     this.ultimoResgate = null; // { plataforma, canal, pts, em }
     this.saldos = {}; // 'twitch:canal' -> [em, saldo] (a última leitura exata)
+    this.subs = { twitch: [], kick: [] }; // canais em que você é inscrito: vêm primeiro no Automático
     this.mudouPontos = false;
   }
 
@@ -68,6 +70,8 @@ export class LivesDoApp {
       this.metas = normalizarMetas(e.metas);
       const u = e.ultimoResgate;
       this.ultimoResgate = u && ['twitch', 'kick'].includes(u.plataforma) && Number(u.pts) > 0 ? { plataforma: u.plataforma, canal: String(u.canal).slice(0, 40), pts: Number(u.pts), em: Number(u.em) || 0 } : null;
+      const subs = (l) => (Array.isArray(l) ? l.filter((c) => typeof c === 'string' && /^[\w.-]{1,40}$/.test(c)).slice(-50) : []);
+      this.subs = { twitch: subs(e.subs?.twitch), kick: subs(e.subs?.kick) };
       this.saldos = Object.fromEntries(Object.entries(e.saldos ?? {}).filter(([k, v]) => /^(twitch|kick):[\w.-]{1,40}$/.test(k) && Array.isArray(v) && v.every(Number.isFinite)).slice(0, 40));
     } catch { this.metas = {}; }
   }
@@ -78,7 +82,7 @@ export class LivesDoApp {
     try {
       this.porDia = limparPorDia(this.porDia, diaLocal(this.agora));
       await this.ctl.armazem.gravar(CHAVE_PONTOS, JSON.stringify(this.porDia));
-      await this.ctl.armazem.gravar(CHAVE_LIVES_EXTRAS, JSON.stringify({ metas: this.metas, ultimoResgate: this.ultimoResgate, saldos: this.saldos }));
+      await this.ctl.armazem.gravar(CHAVE_LIVES_EXTRAS, JSON.stringify({ metas: this.metas, ultimoResgate: this.ultimoResgate, saldos: this.saldos, subs: this.subs }));
     } catch (e) { this.mudouPontos = true; this.log(`Lives: não gravou os pontos (${e.message})`); }
   }
 
@@ -99,6 +103,30 @@ export class LivesDoApp {
     const soMeta = Object.keys(this.metas).filter((k) => !vistos.has(k) && (pl === 'todas' || k.startsWith(`${pl}:`)))
       .map((k) => ({ canal: k, plataforma: k.split(':')[0], nome: k.split(':')[1], pts: 0, baus: 0 }));
     return { ...r, periodo: d, plataforma: pl, porCanal: [...r.porCanal, ...soMeta].map(comMeta), ultimoResgate: this.ultimoResgate };
+  }
+
+  /** Sou sub ★: liga ou desliga o canal na lista da plataforma (no Automático, os seus vêm primeiro). */
+  async marcarSub(plataforma, canal, sim) {
+    if (!this.subs[plataforma] || typeof canal !== 'string' || !/^[\w.-]{1,40}$/.test(canal)) return false;
+    const lista = this.subs[plataforma].filter((c) => c !== canal);
+    if (sim) lista.push(canal);
+    this.subs[plataforma] = lista.slice(-50);
+    this.mudouPontos = true;
+    await this.salvarPontos();
+    await this.aplicar();
+    return true;
+  }
+
+  // Os bônus do PokeIdle que cada plataforma oferece (vêm do estado da conta principal, onde a live é vinculada).
+  bonusDasLives() {
+    const principal = this.ctl.principal?.() ?? null;
+    const sessoes = [...this.ctl.hub.sessoes.values()];
+    const s = sessoes.find((x) => x.nick === principal && (x.conta?.twitch || x.conta?.kick)) ?? sessoes.find((x) => x.conta?.twitch || x.conta?.kick);
+    const de = (p) => {
+      const l = s?.conta?.[p];
+      return l ? { recompensas: Array.isArray(l.recompensas) ? l.recompensas : [], minutos: Number(l.minutos) || 60, pct: Number(l.pct) || 0, bonus: l.bonus ?? l.bonusAte ?? {}, pacotes: Array.isArray(l.pacotes) ? l.pacotes : [] } : null;
+    };
+    return { twitch: de('twitch'), kick: de('kick') };
   }
 
   async definirMeta(canal, valor) {
@@ -147,7 +175,7 @@ export class LivesDoApp {
     const ao = this.aoVivo();
     const ligado = this.config.ligado && [...this.ctl.hub.sessoes.values()].some((s) => s.status === 'online');
     const lugares = this.config.lugares.map((l, i) => ({ plataforma: l.plataforma, escolha: { canal: l.canal }, canal: this.estado[i].canal }));
-    const plano = ligado ? distribuirLives(lugares, ao) : lugares.map(() => ({ destino: null }));
+    const plano = ligado ? distribuirLives(lugares, ao, { subs: this.subs }) : lugares.map(() => ({ destino: null }));
     const agora = this.agora;
     for (let i = 0; i < lugares.length; i++) {
       const e = this.estado[i];
@@ -184,34 +212,62 @@ export class LivesDoApp {
     await this.aplicar();
     if (!this.p) return;
     const agora = this.agora;
+    // No celular quem lê é o lado nativo, a cada minuto, mesmo com o app minimizado: aqui só se conta a fila.
+    let fila = null;
+    try { fila = this.p.fila ? await this.p.fila(this.config.pegarBau) : null; } catch { fila = null; }
+    if (fila) {
+      for (const x of fila.sort((a, b) => a.em - b.em)) {
+        const i = x.lugar;
+        const e = this.estado[i];
+        if (!e?.canal || String(e.canal).toLowerCase() !== String(x.canal).toLowerCase() || x.em - (e.abertoEm ?? 0) < 15_000) continue;
+        e.ultimaLeitura = x.em;
+        this.processarLeitura(i, x.r, x.em);
+      }
+      return;
+    }
     for (let i = 0; i < this.estado.length; i++) {
       const e = this.estado[i];
       if (!e.canal || agora - (e.abertoEm ?? 0) < 15_000 || agora - e.ultimaLeitura < LER_A_CADA_MS - 2000) continue;
       e.ultimaLeitura = agora;
       let r = null;
       try { r = await this.p.ler(i, this.config.lugares[i].plataforma, this.config.pegarBau); } catch (erro) { e.problema = erro.message; continue; }
-      if (!r) continue;
-      e.logado = !!r.logado;
-      const plat = this.config.lugares[i].plataforma;
-      const k = `${plat}:${String(e.canal).toLowerCase()}`;
-      if (r.bau) { e.baus++; this.log(`Twitch ${e.canal}: baú coletado`); }
-      const saldo = lerSaldo(r.saldo);
-      if (saldo == null) { e.problema = r.logado ? 'saldo não encontrado no chat' : `entre na ${plat === 'twitch' ? 'Twitch' : 'Kick'} em Lives`; continue; }
-      const exato = !/mil|k|m/i.test(String(r.saldo));
-      let pts = 0;
-      if (e.saldo != null && e.saldoExato && exato && saldo > e.saldo) { pts = saldo - e.saldo; e.ganho += pts; e.ganhoCanal += pts; }
-      if (pts > 0) { somarGanho(this.porDia, { dia: diaLocal(agora), canal: k, pts, bau: !!r.bau }); this.mudouPontos = true; }
-      // Resgate: o saldo exato caiu 100+ entre duas leituras próximas (o resgate é sempre você, no chat).
-      if (exato) {
-        const resgate = resgateNoSaldo(this.saldos[k], [agora, saldo]);
-        if (resgate) { this.ultimoResgate = { plataforma: plat, canal: e.canal, pts: resgate.pts, em: agora }; this.log(`${plat === 'twitch' ? 'Twitch' : 'Kick'} ${e.canal}: resgate de ${resgate.pts} pontos`); }
-        this.saldos[k] = [agora, saldo];
-        this.mudouPontos = true;
-      }
-      e.saldo = saldo;
-      e.saldoExato = exato;
-      e.problema = null;
+      this.processarLeitura(i, r, agora);
     }
+  }
+
+  /** Uma leitura do chat (saldo, baú, logado) feita em `quando`: soma os pontos, anota baú e resgate. */
+  processarLeitura(i, r, quando) {
+    const e = this.estado[i];
+    if (!r || !e) return;
+    e.logado = !!r.logado;
+    const plat = this.config.lugares[i].plataforma;
+    const k = `${plat}:${String(e.canal).toLowerCase()}`;
+    if (r.bau) { e.baus++; this.log(`Twitch ${e.canal}: baú coletado`); }
+    const saldo = lerSaldo(r.saldo);
+    if (saldo == null) { e.problema = r.logado ? 'saldo não encontrado no chat' : `entre na ${plat === 'twitch' ? 'Twitch' : 'Kick'} em Lives`; return; }
+    const exato = !/mil|k|m/i.test(String(r.saldo));
+    let pts = 0;
+    if (e.saldo != null && e.saldoExato && exato && saldo > e.saldo) { pts = saldo - e.saldo; e.ganho += pts; e.ganhoCanal += pts; }
+    if (pts > 0) { somarGanho(this.porDia, { dia: diaLocal(quando), canal: k, pts, bau: !!r.bau }); this.mudouPontos = true; }
+    // Resgate: o saldo exato caiu 100+ entre duas leituras próximas (o resgate é sempre você, no chat).
+    if (exato) {
+      const resgate = resgateNoSaldo(this.saldos[k], [quando, saldo]);
+      if (resgate) { this.ultimoResgate = { plataforma: plat, canal: e.canal, pts: resgate.pts, em: quando }; this.log(`${plat === 'twitch' ? 'Twitch' : 'Kick'} ${e.canal}: resgate de ${resgate.pts} pontos`); }
+      this.saldos[k] = [quando, saldo];
+      this.mudouPontos = true;
+    }
+    e.saldo = saldo;
+    e.saldoExato = exato;
+    e.problema = null;
+  }
+
+  /** Contar com o app minimizado (só no celular): a permissão de "Sobrepor a outros apps". */
+  async fundo() {
+    try { return (await this.p?.fundo?.()) ?? null; } catch { return null; }
+  }
+
+  async pedirFundo() {
+    try { await this.p?.pedirFundo?.(); } catch { /* sem a tela de ajustes */ }
   }
 
   async entrar(plataforma) {
@@ -222,18 +278,23 @@ export class LivesDoApp {
 
   resumo() {
     const ao = this.aoVivo();
+    const bonus = this.bonusDasLives();
     return {
       ligado: this.config.ligado,
       pegarBau: this.config.pegarBau,
       ultimoResgate: this.ultimoResgate,
       hoje: resumoDoPeriodo(this.porDia, { dias: 1, hoje: diaLocal(this.agora) }).total,
       aoVivo: ao,
+      subs: this.subs,
       lugares: this.config.lugares.map((l, i) => {
         const { canal: tocando, ...e } = this.estado[i];
         const horas = tocando && e.abertoEm ? (this.agora - e.abertoEm) / 3_600_000 : 0;
         const k = tocando ? `${l.plataforma}:${String(tocando).toLowerCase()}` : null;
         const meta = k ? progressoDaMeta({ meta: this.metas[k], saldo: e.saldo, porDia: null }) : null;
-        return { ...e, ...l, tocando, indice: i, porH: horas >= 1 / 6 ? e.ganhoCanal / horas : null, meta };
+        const porH = horas >= 1 / 6 ? e.ganhoCanal / horas : null;
+        const info = bonus[l.plataforma];
+        const resgate = info && tocando ? previsaoDeResgate({ recompensas: info.recompensas, saldo: e.saldo, pontosH: porH, plataforma: l.plataforma, bonusAte: info.bonus, comBau: this.config.pegarBau, agora: this.agora, pacotes: info.pacotes }) : [];
+        return { ...e, ...l, tocando, indice: i, porH, meta, resgate, minutosDoBonus: info?.minutos ?? null, pctDoBonus: info?.pct ?? null, sub: !!tocando && this.subs[l.plataforma].includes(tocando) };
       }),
     };
   }

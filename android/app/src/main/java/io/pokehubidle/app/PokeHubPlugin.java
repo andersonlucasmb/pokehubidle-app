@@ -585,6 +585,26 @@ public class PokeHubPlugin extends Plugin {
         });
     }
 
+    // Monitor e relatório flutuante: só na versão de PC. No celular respondem que não há.
+    @PluginMethod
+    public void monitor(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("disponivel", false);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void flutuante(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("ligado", false);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void flutuanteDados(PluginCall call) {
+        call.resolve(new JSObject());
+    }
+
     // Memória das lives: no celular os players dividem o processo do WebView com o app, então não há número separado.
     @PluginMethod
     public void livesMemoria(PluginCall call) {
@@ -610,6 +630,53 @@ public class PokeHubPlugin extends Plugin {
                 call.resolve(r);
             });
         });
+    }
+
+    // Fila das leituras feitas pelo próprio Android (continua com o app minimizado). Esvazia a cada busca.
+    @PluginMethod
+    public void livesFila(PluginCall call) {
+        boolean pegarBau = Boolean.TRUE.equals(call.getBoolean("pegarBau", true));
+        getActivity().runOnUiThread(() -> {
+            LivesNativas.get().mudarPegarBau(pegarBau);
+            JSArray lista = new JSArray();
+            for (org.json.JSONObject x : LivesNativas.get().drenar()) lista.put(x);
+            JSObject r = new JSObject();
+            r.put("nativo", true);
+            r.put("leituras", lista);
+            r.put("fundo", LivesNativas.podeJanelaDeFundo(getContext()));
+            call.resolve(r);
+        });
+    }
+
+    // Contar com o app minimizado: a permissão "Sobrepor a outros apps" (a janela de 2 px das telinhas).
+    @PluginMethod
+    public void livesFundo(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("disponivel", true);
+        r.put("permitido", LivesNativas.podeJanelaDeFundo(getContext()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void livesPedirFundo(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(getContext())) {
+            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnStop() {
+        super.handleOnStop();
+        try { LivesNativas.get().aoSairDaTela(getContext()); } catch (RuntimeException ignorado) { /* segue sem a janela de fundo */ }
+    }
+
+    @Override
+    protected void handleOnStart() {
+        super.handleOnStart();
+        try { LivesNativas.get().aoVoltarParaTela(getActivity()); } catch (RuntimeException ignorado) { /* já na tela */ }
     }
 
     @PluginMethod

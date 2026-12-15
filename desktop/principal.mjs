@@ -25,6 +25,7 @@ mkdirSync(DADOS, { recursive: true });
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 let janela = null;
+let flutuante = null; // relatório flutuante (sempre por cima)
 const enviarEvento = (nome, dados) => { if (janela && !janela.isDestroyed()) janela.webContents.send('pokehub:evento', { nome, dados }); };
 
 // ---------- conexões com o jogo (ws com Origin e User-Agent; o ping de 25 s sai daqui) ----------
@@ -89,9 +90,12 @@ function entrar() {
   });
 }
 
+const jogos = new Set(); // janelas "Ver o jogo" abertas (para o Monitor)
 function verJogo({ nick, token, dispositivo, podeVincular }) {
   return new Promise((resolve) => {
     const w = new BrowserWindow({ width: 1100, height: 800, title: `PokeIdle · ${nick}`, autoHideMenuBar: true, webPreferences: { partition: 'persist:pokeidle-jogo' } });
+    jogos.add(w);
+    w.on('closed', () => jogos.delete(w));
     // O bônus das lives vale só para a conta principal.
     w.webContents.session.webRequest.onBeforeRequest({ urls: ['https://id.twitch.tv/oauth2/*', 'https://id.kick.com/oauth/*'] }, (_d, responder) => responder({ cancel: !podeVincular }));
     let saindo = false;
@@ -231,6 +235,44 @@ const metodos = {
     return { json: JSON.stringify(r ?? null) };
   },
   livesEntrar: ({ plataforma }) => entrarNaLive(plataforma === 'twitch' ? 'twitch' : 'kick').then(() => ({})),
+  // Monitor (como no hub): CPU e memória por parte, em % e MB. Só leitura.
+  monitor: () => {
+    const porPid = new Map(app.getAppMetrics().map((m) => [m.pid, { cpu: m.cpu?.percentCPUUsage ?? 0, mb: (m.memory?.workingSetSize ?? 0) / 1024, tipo: m.type }]));
+    const soma = (wcs) => wcs.reduce((t, wc) => { const x = porPid.get(wc.getOSProcessId()); return x ? { cpu: t.cpu + x.cpu, mb: t.mb + x.mb } : t; }, { cpu: 0, mb: 0 });
+    const vivas = (lista) => lista.filter((w) => w && !w.isDestroyed()).map((w) => w.webContents);
+    const telaDoApp = soma(vivas([janela, flutuante]));
+    const jogo = soma(vivas([...jogos]));
+    const twitch = soma(vivas([...lives.values()].filter((l) => l.plataforma === 'twitch').flatMap((l) => [l.player, l.chat])));
+    const kick = soma(vivas([...lives.values()].filter((l) => l.plataforma === 'kick').flatMap((l) => [l.player, l.chat])));
+    const total = [...porPid.values()].reduce((t, x) => ({ cpu: t.cpu + x.cpu, mb: t.mb + x.mb }), { cpu: 0, mb: 0 });
+    const resto = { cpu: Math.max(0, total.cpu - telaDoApp.cpu - jogo.cpu - twitch.cpu - kick.cpu), mb: Math.max(0, total.mb - telaDoApp.mb - jogo.mb - twitch.mb - kick.mb) };
+    const r = (x) => ({ cpu: Math.round(x.cpu * 10) / 10, mb: Math.round(x.mb) });
+    return { disponivel: true, total: r(total), partes: [{ nome: 'Tela do app', ...r(telaDoApp) }, { nome: 'Conexões e o resto', ...r(resto) }, { nome: 'Tela do jogo', ...r(jogo) }, { nome: 'Twitch', ...r(twitch) }, { nome: 'Kick', ...r(kick) }] };
+  },
+  // Relatório flutuante: janela pequena, sempre por cima, só com as linhas que a tela manda.
+  flutuante: ({ ligado }) => {
+    if (!ligado) { if (flutuante && !flutuante.isDestroyed()) flutuante.destroy(); flutuante = null; return { ligado: false }; }
+    if (flutuante && !flutuante.isDestroyed()) { flutuante.showInactive(); return { ligado: true }; }
+    flutuante = new BrowserWindow({
+      width: 300, height: 190, minWidth: 220, minHeight: 90, alwaysOnTop: true, frame: false, resizable: true, skipTaskbar: true, show: false, backgroundColor: '#1d1a2b', title: 'PokeHubIdle · resumo',
+      webPreferences: { preload: join(RAIZ, 'desktop', 'flutuante.cjs'), contextIsolation: true, sandbox: true },
+    });
+    flutuante.setAlwaysOnTop(true, 'floating');
+    flutuante.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    flutuante.webContents.on('will-navigate', (ev) => ev.preventDefault());
+    flutuante.on('closed', () => { flutuante = null; enviarEvento('flutuante', { ligado: false }); });
+    flutuante.once('ready-to-show', () => flutuante?.showInactive());
+    flutuante.loadFile(join(RAIZ, 'desktop', 'flutuante.html'));
+    return { ligado: true };
+  },
+  flutuanteDados: ({ linhas }) => {
+    if (flutuante && !flutuante.isDestroyed()) flutuante.webContents.send('flutuante:dados', Array.isArray(linhas) ? linhas.slice(0, 12) : []);
+    return {};
+  },
+  // No PC a tela do app não dorme: a leitura das lives é feita por ela (livesLer). Sem fila nativa.
+  livesFila: () => ({ nativo: false, leituras: [] }),
+  livesFundo: () => ({ disponivel: false, permitido: true }),
+  livesPedirFundo: () => ({}),
   // Memória das janelas de live (player e chat), somada por plataforma, em MB. Só leitura.
   livesMemoria: () => {
     const porPid = new Map(app.getAppMetrics().map((m) => [m.pid, (m.memory?.workingSetSize ?? 0) / 1024]));
@@ -280,6 +322,7 @@ app.whenReady().then(() => {
     janela = null;
     for (const c of conexoes.values()) { try { c.ws.terminate(); } catch { /* fechada */ } }
     for (const k of [...lives.keys()]) fecharLive(k);
+    if (flutuante && !flutuante.isDestroyed()) flutuante.destroy();
     app.quit();
   });
   janela.loadURL('app://pokehubidle/index.html');

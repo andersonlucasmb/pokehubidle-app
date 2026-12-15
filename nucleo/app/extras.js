@@ -9,6 +9,7 @@ import { conferirMudanca, estadoAutomacoes, pacoteAutoSet } from '../automacoes.
 import { bonusDeXp, bonusNaoIdentificado, custosDaSessao, inventario, painelDaConta, xpDetalhado } from '../conta-extras.js';
 import { curvaConfere, equipeComXpShare, planejarNivel, planejarOuro } from '../planejador.js';
 import { proximaHunt } from '../painel-extras.js';
+import { catalogoDeItens, lootDaSessao, valorDaBolsa } from '../avaliacao.js';
 import { situacaoDoInicial } from '../inicial.js';
 
 export const CHAVE_ATIVIDADE = 'dados/atividade.json';
@@ -119,6 +120,27 @@ export class ExtrasDoApp {
     };
   }
 
+  // ---------- Bolsa: vender ao NPC ou no Mercado? (só calcula; o app não vende nem anuncia nada) ----------
+
+  bolsa(nick) {
+    const { hub, caca } = this.ctl;
+    const s = hub.sessoes.get(nick);
+    const conta = s?.conta;
+    if (!conta) return { ok: false, motivo: 'a conta ainda não mandou o estado' };
+    const cat = caca.catalogos(nick);
+    const catalogo = catalogoDeItens(cat);
+    const linhas = new Map((this.ctl.mercado.precos?.linhas ?? []).map((l) => [l.itemId, l]));
+    const horas = s.msOnline(this.ctl.agora()) / 3_600_000;
+    const mod = caca.jogo?.mod ?? null;
+    return {
+      ok: true,
+      lidoEm: this.ctl.mercado.precos?.em || null,
+      bolsa: valorDaBolsa({ itens: conta.items ?? conta.itens ?? {}, linhas, catalogo, mod }),
+      loot: lootDaSessao({ drops: s.metricas?.drops ?? {}, horas, linhas, catalogo, mod }),
+      lucroH: custosDaSessao({ metricas: s.metricas, catalogos: cat, horas }).lucroH ?? null,
+    };
+  }
+
   // ---------- Planejar nível e ouro (o mesmo do hub: app/principal.js planejarConta) ----------
 
   planejar(nick, { alvoTreinador, alvoPokemon, alvoOuro } = {}) {
@@ -139,7 +161,7 @@ export class ExtrasDoApp {
     const um = (quem, nivel, xp, xpNivel, xpProximo, alvo) => {
       if (!curvaConfere(Number(nivel), xpNivel, xpProximo)) return { erro: 'a curva de XP não bateu com o que o jogo mandou; o app não chuta' };
       const a = Math.max(Number(nivel) + 1, Math.min(5000, Math.floor(Number(alvo) || Number(nivel) + 10)));
-      return { nivel: Number(nivel), alvo: a, ...planejarNivel({ xpAtual: Number(xp), nivelAlvo: a, xpH: xpH(quem), bonus: fins(quem), agora }) };
+      return { nivel: Number(nivel), alvo: a, mult: porAbates ? bonus[quem] : null, ...planejarNivel({ xpAtual: Number(xp), nivelAlvo: a, xpH: xpH(quem), bonus: fins(quem), agora }) };
     };
     // XP Share da Equipe: cada um leva a fatia dele do XP do pokémon de batalha.
     const xpPk = pk ? xpH('pokemon') : null;

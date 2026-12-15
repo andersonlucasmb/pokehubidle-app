@@ -474,3 +474,14 @@ svg.semanas circle { fill: var(--ambar); }
 .ic-alvo { filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--tinta) 25%, transparent)); }
 .telinha-feed li { align-items: center; }
 .ic-feed { margin: -4px 4px -4px 0; }
+.hunt-nome { display: flex; align-items: center; gap: 6px; }
+.risco-alto { color: var(--vermelho); font-weight: 700; }
+.risco-medio { color: var(--ambar); font-weight: 700; }
+.risco-ok { color: var(--verde); }
+.ic-lista { margin-right: 6px; }
+.farm-topo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sub.ligado { color: var(--ambar); font-weight: 700; }
+
+/* ---------- APK enxuto (celular): só contas, lives, reabastecer e Onde caçar; o PC mostra tudo ---------- */
+.enxuto .nao-enxuto { display: none !important; }
+:root:not(.enxuto) .so-enxuto { display: none !important; }
