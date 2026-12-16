@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { acharInicial, condicoesDoInicial, marcosDoInicial, situacaoDoInicial, temAo2 } from '../nucleo/inicial.js';
-import { XP_SHARE_EQUIPE, equipeComXpShare } from '../nucleo/planejador.js';
 import { anotarAtividade, naoVistosPorConta, nickDoAviso, normalizarAtividade, verConta } from '../nucleo/atividade.js';
 import { ranquear } from '../nucleo/hunt/motor.js';
 
@@ -42,25 +41,6 @@ test('Inicial: Ao2 só no inicial com 150 mil abates; aviso uma vez por marco', 
   const c = condicoesDoInicial([{ nick: 'A', inicial: ini }, { nick: 'B', inicial: { ...ini, temCampo: false } }, { nick: 'C', inicial: null }]);
   assert.deepEqual(c.map((x) => [x.chave, x.ativo, x.rearmar, x.tipo, x.alvo]), [['inicial:A:aoe', true, false, 'inicial', 'A'], ['inicial:A:zmove', false, false, 'inicial', 'A']]);
   assert.match(c[0].titulo, /^A: o inicial liberou o Ao2$/);
-});
-
-test('XP Share da Equipe: 5% para até 4 da equipe, 10% com o Exp. Share, quem está na casa fica com a da casa', () => {
-  const conta = {
-    activeId: 1,
-    xpShare: { casaId: 9, slots: [{ id: 4 }, { id: null }] },
-    pokemons: [
-      { id: 1, slot: 0, nome: 'Ativo', level: 100 },
-      { id: 2, slot: 1, nome: 'Pidgey', level: 40, heldItemId: null },
-      { id: 3, slot: 2, nome: 'Oddish', level: 33, heldItemId: 70050 },
-      { id: 4, slot: 3, nome: 'Rattata', level: 61 },
-      { id: 5, nome: 'Na bolsa', level: 10 },
-      { id: 6, slot: 4, nome: 'Quinto', level: 5 },
-    ],
-  };
-  const eq = equipeComXpShare(conta, { XP_SHARE_HELD_ID: 70050, XP_SHARE_HELD_PCT: 0.05 });
-  assert.deepEqual(eq.map((m) => [m.nome, m.fatia, m.item, m.naCasa]), [['Pidgey', 0.05, false, false], ['Oddish', 0.1, true, false], ['Rattata', null, false, true], ['Quinto', 0.05, false, false]]);
-  assert.equal(XP_SHARE_EQUIPE, 0.05);
-  assert.equal(equipeComXpShare({ pokemons: [] }).length, 0);
 });
 
 test('Avisos por conta: de quem é o aviso, quantos novos e zera ao ver a conta', () => {

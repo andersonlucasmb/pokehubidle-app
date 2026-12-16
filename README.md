@@ -1,7 +1,9 @@
-# PokeHubIdle (app para celular e PC)
+# PokeHubIdle (app para celular)
 
 App próprio do PokeHubIdle: as 4 contas do PokeIdle conectadas direto do celular Android, sem
-depender do PC. Depois da viagem, o mesmo código vira também a versão de PC.
+depender do PC. É só para o celular: o farm das contas, Onde caçar, as Lives e o Reabastecer de
+poções e bolas. No PC, use o [PokeHubIdle](https://github.com/andersonlucasmb/PokeHubIdle), que mantém tudo
+(mercado, vitrine, Bolsa, galeria, Passe, chocadeira, Torre, Guerra, objetivos, finanças, Discord e Telegram).
 
 Não oficial. Sem ligação com o Pokeidle.io nem com a The Pokémon Company.
 
@@ -11,27 +13,19 @@ Não oficial. Sem ligação com o Pokeidle.io nem com a The Pokémon Company.
 | --- | --- |
 | `nucleo/` | A parte do hub que não depende de plataforma: conexão leve das contas, Guardião, Onde caçar, reabastecer, avisos, lembrete de VPN. Roda igual no Node e na WebView do Android. |
 | `adaptadores/node/` | O que o Node precisa para rodar o núcleo: conexão com o jogo (pacote `ws`) e armazém numa pasta. |
-| `web/` | As telas do app (na etapa 1, só a conferência do núcleo). |
+| `web/` | As telas do app: Contas, Onde caçar, Lives e Ajustes. |
 | `android/` | O projeto Android (Capacitor). |
 | `tests/` | Os testes do núcleo, vindos do hub. |
 | `ferramentas/` | Montar a pasta `www/` e conferir os dados do jogo no PC. |
-| `desktop/` | A versão de PC (Electron): faz o papel da parte nativa do Android. |
 
 O núcleo veio do PokeHubIdle 1.1.2 (`pokeidle-hub`). Arquivos que mudaram para rodar fora do Electron:
 `hub.js`, `sessao.js`, `hunt/jogo-online.js`, `hunt/consulta.js`; novos: `emissor.js`, `armazem.js`.
-
-## Versão de PC
-
-O mesmo app roda no PC (Electron), com as mesmas telas e o mesmo núcleo: `iniciar-pc.bat` (na
-primeira vez ele instala o necessário). Use um ou outro: cada conta aceita uma conexão só, então feche o
-hub antigo e não deixe o celular ligado nas mesmas contas ao mesmo tempo. No PC a sessão fica no cofre
-do Windows; as lives tocam em janelas escondidas, com o som da janela desligado.
 
 ## Visual e temas
 
 - O visual é o do hub do PC: xadrez, madeira, visor creme, letra pixelada (Pixelify Sans) nos títulos e Atkinson Hyperlegible no texto. As duas letras vêm em `web/fontes/`, com as licenças.
 - Os seis temas do hub (PokeIdle, PokeIdle escuro, Clássico, Campeonato, Mística e Pokébola) ficam em `web/tema.css`, com as mesmas cores; a escolha fica em Ajustes > Tema.
-- A marca (emblema "Visor PH") sai de `ferramentas/marca.py`, que gera o ícone e a tela de abertura do Android, o ícone do PC e os SVG da tela.
+- A marca (emblema "Visor PH") sai de `ferramentas/marca.py`, que gera o ícone e a tela de abertura do Android e os SVG da tela.
 
 ## Comandos
 
@@ -71,7 +65,6 @@ Com os segredos, o Actions gera também o APK assinado; numa tag `v*`, publica n
 - **Parar tudo** no topo: nenhum comando sai para o jogo até você tocar em Retomar.
 - **Atividade** (aba Contas): os últimos 60 avisos.
 - **Detalhes da conta**: caça ao vivo, bônus de XP, próximo nível, chance de captura e de shiny, **Planejar a ausência** e as **automações do jogo** (bola, poção e revive; bola só com VIP).
-- **Hunt melhor que a de agora**: conferida a cada 30 min por conta; a troca é sempre você quem faz.
 - **Novidades** e **Relatar um problema** (sem sessões, senhas, e-mails nem nicks) em Ajustes.
 
 ## Regras que continuam valendo

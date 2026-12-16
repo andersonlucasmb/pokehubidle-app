@@ -7,9 +7,6 @@ import { armazemNaMemoria } from '../nucleo/armazem.js';
 import { montarConfig } from '../nucleo/config-padrao.js';
 import { Controle } from '../nucleo/app/controle.js';
 import { CHAVE_PONTOS, LivesDoApp } from '../nucleo/app/lives.js';
-import { imagemDoAviso } from '../nucleo/app/imagem-aviso.js';
-import { EnvioDiscord } from '../nucleo/discord.js';
-import { EnvioTelegram } from '../nucleo/telegram.js';
 
 const sockets = [];
 class SocketFalso extends Emissor {
@@ -35,12 +32,8 @@ async function montar() {
   return { c, ws };
 }
 
-test('Planejar nível responde sem ritmo medido e o cartão traz a próxima hunt, capturas e avisos por conta', async () => {
+test('O cartão traz capturas e avisos por conta', async () => {
   const { c } = await montar();
-  const p = c.extras.planejar('Ana', { alvoTreinador: 130 });
-  assert.equal(p.ok, true);
-  assert.equal(p.fonte, null);
-  assert.deepEqual(c.extras.planejar('Zé').ok, false);
   c.extras.anotar({ tipo: 'conta', titulo: 'Ana: caiu', texto: 'teste', nick: 'Ana' });
   const [cartao] = c.cartoes();
   assert.equal(cartao.avisosNovos, 1);
@@ -71,21 +64,6 @@ test('Pontos das lives: soma as subidas do saldo por dia e canal, guarda a meta 
   saldo = '400'; agora += 61_000; await lives.rodada();
   assert.equal(lives.resumo().ultimoResgate.pts, 1000);
   assert.ok((await ctl.armazem.ler(CHAVE_PONTOS))?.texto.includes('twitch:canal1'));
-});
-
-test('Imagem do aviso: só com o catálogo do jogo, pelo número da Pokédex; Discord e Telegram mandam o endereço', async () => {
-  const especies = new Map([[25, { pokeId: 25, name: 'Pikachu', looktype: 60025, lookShiny: 61025 }]]);
-  const aviso = { tipo: 'shiny', titulo: 'Ana: shiny capturado!', texto: 'Pikachu shiny', imagem: { pokemon: [61025, 60025], nome: 'Pikachu' } };
-  assert.equal(imagemDoAviso(aviso, null), null);
-  assert.equal(imagemDoAviso(aviso, especies), 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/25.png');
-  assert.equal(imagemDoAviso({ titulo: 'x', imagem: { item: 7 } }, especies), null);
-  const chamadas = [];
-  const fetch = async (url, op) => { chamadas.push({ url, corpo: JSON.parse(op.body) }); return { ok: true, status: 200 }; };
-  await new EnvioDiscord({ fetch }).postar('https://discord.com/api/webhooks/12345/abcdefghijklmnopqrstuvwxyz', { embeds: [{ title: 't' }] }, 'https://raw.githubusercontent.com/x.png');
-  assert.equal(chamadas[0].corpo.embeds[0].thumbnail.url, 'https://raw.githubusercontent.com/x.png');
-  await new EnvioTelegram({ fetch }).postar({ token: '12345:abcdefghijklmnopqrstuvwxyz0123456', chat: '123', texto: 'oi', imagem: 'https://raw.githubusercontent.com/x.png' });
-  assert.match(chamadas[1].url, /sendPhoto$/);
-  assert.equal(chamadas[1].corpo.photo, 'https://raw.githubusercontent.com/x.png');
 });
 
 test('Ícones da telinha: a folha do jogo pelo índice, a reserva do PokeAPI e nada sem o catálogo', async () => {

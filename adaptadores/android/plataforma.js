@@ -13,16 +13,6 @@ const ponte = () => {
 };
 
 export const noAndroid = () => !!globalThis.Capacitor?.Plugins?.PokeHub;
-/** Versão de PC (Electron): o preload marca a plataforma. */
-export const noPc = () => globalThis.Capacitor?.plataforma === 'pc';
-
-// Só no PC: CPU e memória por parte e o relatório flutuante.
-export const pc = {
-  monitor: () => ponte().monitor(),
-  flutuante: (ligado) => ponte().flutuante({ ligado: !!ligado }),
-  flutuanteDados: (linhas) => ponte().flutuanteDados({ linhas }),
-  aoFecharFlutuante: (fn) => ponte().addListener('flutuante', fn),
-};
 
 // ---------- conexão com o jogo (interface igual à do pacote ws) ----------
 
@@ -117,13 +107,6 @@ export const cofre = {
   async apagarConta(nick) {
     await ponte().cofreApagar({ chave: CHAVE_CONTA + encodeURIComponent(nick) });
   },
-  // Segredos dos avisos de fora (webhook do Discord, token do bot do Telegram): cifrados, nunca no armazém.
-  async lerSegredo(nome) {
-    const { valor } = await ponte().cofreLer({ chave: `segredo/${nome}` });
-    return valor ? JSON.parse(valor) : null;
-  },
-  guardarSegredo: (nome, valor) => ponte().cofreGuardar({ chave: `segredo/${nome}`, valor: JSON.stringify(valor) }),
-  apagarSegredo: (nome) => ponte().cofreApagar({ chave: `segredo/${nome}` }),
 };
 
 // ---------- armazém (dados do jogo e preferências; nunca a sessão) ----------
@@ -138,8 +121,8 @@ export const armazem = {
   chaves: async (prefixo = '') => (await ponte().armazemChaves({ prefixo })).chaves,
 };
 
-// fetch pelo lado nativo (a WebView esbarra no CORS do site): os dados públicos do jogo e as duas
-// leituras da conta (Termos e voto). Interface igual à do fetch, no que o núcleo usa.
+// fetch pelo lado nativo (a WebView esbarra no CORS do site): os dados públicos do jogo e a leitura
+// da conta que a tela oficial faz (Termos aceitos). Interface igual à do fetch, no que o núcleo usa.
 export async function buscar(url, opcoes = {}) {
   const r = await ponte().buscar({
     url: String(url),
@@ -161,8 +144,7 @@ export const livesNativas = {
     try { return JSON.parse(r.json); } catch { return null; }
   },
   entrar: (plataforma) => ponte().livesEntrar({ plataforma }),
-  memoria: () => ponte().livesMemoria(),
-  // Leituras feitas pelo lado nativo (no celular continuam com o app minimizado). No PC: { nativo: false }.
+  // Leituras feitas pelo lado nativo (continuam com o app minimizado).
   async fila(pegarBau) {
     const r = await ponte().livesFila({ pegarBau: !!pegarBau });
     if (!r?.nativo) return null;

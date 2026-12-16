@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contarEvento, gastoNaJanela, metricasNovas } from '../nucleo/metricas.js';
 import { inventario } from '../nucleo/conta-extras.js';
-import { iconesDeItens, caminhoIconeRel } from '../nucleo/icones-itens.js';
 
 const MIN = 60_000;
 const T0 = 1_800_000_000_000;
@@ -46,34 +45,4 @@ test('Estoque: janela de 60 min esquece o que é mais velho; métrica antiga usa
   delete antiga.janela;
   const inv = inventario({ items: { 200: 500 } }, { itens: [{ id: 200, name: 'Small Potion', category: 'heal' }] }, antiga, 2, T0);
   assert.equal(inv.resumo.pocoes.gastoH, 500, 'sem janela: 1.000 em 2 h');
-});
-
-test('Ícones de item: na ordem do jogo, com os fixos e os TM', () => {
-  const ic = iconesDeItens({
-    iconesJson: { 200: 'site/assets/markitems/small_potion.png' },
-    itensJson: { items: [{ id: 7, icon: 'water_gem.png' }, { id: 9, name: 'Fire-Type TM Disk' }] },
-    itensNossos: [{ id: 70091, icon: '/img/itens/ovo-p2.png' }, { id: 70017, icon: 'fragmento.png' }],
-  });
-  assert.equal(ic[200], 'site/assets/markitems/small_potion.png');
-  assert.equal(ic[7], 'site/assets/items/water_gem.png');
-  assert.equal(ic[9], '/img/itens/zmove/fire.png');
-  assert.equal(ic[70091], '/img/itens/ovo-p2.png');
-  assert.equal(ic[70017], 'site/assets/items/fragmento.png');
-  assert.equal(ic[70070], '/img/itens/golden-potion.png', 'Golden Potion: fixo do cliente');
-  assert.equal(caminhoIconeRel('/img/x.png'), 'site/img/x.png');
-});
-
-test('Nomes dos itens: catálogo do site primeiro, itens do PokeIdle (70000+) pelo welcome', async () => {
-  const { nomesDeItens } = await import('../nucleo/icones-itens.js');
-  const nomes = nomesDeItens({
-    itensDoJogo: [{ id: 1, name: 'Air Tank' }, { id: 70070, name: 'Golden Potion' }],
-    itensNossos: [{ id: 70011, name: 'Key Fragment' }, { id: 70070, name: 'Outro nome' }, { id: 70012, name: '  ' }],
-    itensCompraveis: [{ itemId: 70091, nome: 'Mystery Egg P2' }],
-  });
-  assert.equal(nomes.get(1), 'Air Tank');
-  assert.equal(nomes.get(70011), 'Key Fragment', 'antes aparecia "Item 70011" no mercado');
-  assert.equal(nomes.get(70070), 'Golden Potion', 'o do site vence');
-  assert.equal(nomes.get(70091), 'Mystery Egg P2');
-  assert.equal(nomes.has(70012), false, 'nome vazio não entra');
-  assert.equal(nomesDeItens(undefined).size, 0);
 });

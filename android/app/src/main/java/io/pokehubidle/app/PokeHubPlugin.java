@@ -272,9 +272,6 @@ public class PokeHubPlugin extends Plugin {
 
     // ---- página de versões do PokeHubIdle no GitHub (aviso de versão nova) ----
 
-    static final java.util.regex.Pattern DISCORD_WEBHOOK = java.util.regex.Pattern.compile("^https://(discord|discordapp)\\.com/api/webhooks/\\d{5,30}/[\\w-]{20,100}$");
-    static final java.util.regex.Pattern TELEGRAM_ENVIO = java.util.regex.Pattern.compile("^https://api\\.telegram\\.org/bot\\d{5,15}:[\\w-]{30,60}/(sendMessage|sendPhoto)$");
-    static final java.util.regex.Pattern TELEGRAM_CHAT = java.util.regex.Pattern.compile("^https://api\\.telegram\\.org/bot\\d{5,15}:[\\w-]{30,60}/getUpdates\\?[\\w=&%-]{0,120}$");
     static final String ULTIMA_VERSAO = "https://api.github.com/repos/andersonlucasmb/pokehubidle-app/releases/latest";
     static final String PAGINA_VERSOES = "https://github.com/andersonlucasmb/pokehubidle-app/releases";
     // O link de indicação do autor (Apoie): o único outro endereço que o app abre no navegador.
@@ -305,13 +302,9 @@ public class PokeHubPlugin extends Plugin {
         String url = call.getString("url", "");
         String metodo = call.getString("metodo", "GET");
         boolean leitura = "GET".equals(metodo) && (url.startsWith("https://pokeidle.io/") || url.startsWith("https://pokeidleguide.io/") || url.equals(ULTIMA_VERSAO));
-        // POST só para as duas leituras da conta que a tela oficial faz (Termos aceitos e voto do IdleHub).
-        boolean consulta = "POST".equals(metodo) && (url.equals("https://pokeidle.io/auth/conta") || url.equals("https://pokeidle.io/idlehub/me"));
-        // Avisos de fora que você configurou: o webhook do seu canal do Discord e o seu bot do Telegram.
-        boolean fora = ("POST".equals(metodo) && (DISCORD_WEBHOOK.matcher(url).matches() || TELEGRAM_ENVIO.matcher(url).matches()))
-            || ("GET".equals(metodo) && TELEGRAM_CHAT.matcher(url).matches());
-        if (fora) consulta = "POST".equals(metodo);
-        if (!leitura && !consulta && !fora) {
+        // POST só para a leitura da conta que a tela oficial faz (Termos aceitos).
+        boolean consulta = "POST".equals(metodo) && url.equals("https://pokeidle.io/auth/conta");
+        if (!leitura && !consulta) {
             call.reject("endereço fora do jogo");
             return;
         }
@@ -583,34 +576,6 @@ public class PokeHubPlugin extends Plugin {
             else LivesNativas.get().fechar(lugar);
             call.resolve();
         });
-    }
-
-    // Monitor e relatório flutuante: só na versão de PC. No celular respondem que não há.
-    @PluginMethod
-    public void monitor(PluginCall call) {
-        JSObject r = new JSObject();
-        r.put("disponivel", false);
-        call.resolve(r);
-    }
-
-    @PluginMethod
-    public void flutuante(PluginCall call) {
-        JSObject r = new JSObject();
-        r.put("ligado", false);
-        call.resolve(r);
-    }
-
-    @PluginMethod
-    public void flutuanteDados(PluginCall call) {
-        call.resolve(new JSObject());
-    }
-
-    // Memória das lives: no celular os players dividem o processo do WebView com o app, então não há número separado.
-    @PluginMethod
-    public void livesMemoria(PluginCall call) {
-        JSObject r = new JSObject();
-        r.put("disponivel", false);
-        call.resolve(r);
     }
 
     @PluginMethod

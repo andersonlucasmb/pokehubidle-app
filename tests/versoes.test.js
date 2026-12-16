@@ -29,13 +29,9 @@ test('última versão do GitHub: tag v1.2.3, e o link só pode ser a página do 
   assert.equal(haVersaoNova('1.0.0', null), false);
 });
 
-test('Android e PC: o GitHub só pelo endereço exato da última versão, e só a página de versões abre', () => {
+test('Android: o GitHub só pelo endereço exato da última versão, e só a página de versões abre', () => {
   const java = readFileSync('android/app/src/main/java/io/pokehubidle/app/PokeHubPlugin.java', 'utf8');
-  const pc = readFileSync('desktop/principal.mjs', 'utf8');
-  for (const t of [java, pc]) {
-    assert.ok(t.includes(ULTIMA_VERSAO));
-    assert.ok(t.includes(PAGINA_VERSOES));
-  }
+  assert.ok(java.includes(ULTIMA_VERSAO));
+  assert.ok(java.includes(PAGINA_VERSOES));
   assert.match(java, /url\.equals\(ULTIMA_VERSAO\)/);
-  assert.match(pc, /url === ULTIMA_VERSAO/);
 });

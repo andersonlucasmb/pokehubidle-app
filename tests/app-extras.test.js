@@ -85,24 +85,6 @@ test('Atividade: guarda os avisos com a conta, conta os novos e grava no armazé
   c.encerrar();
 });
 
-test('hunt melhor: 10%+ de XP/h marca no cartão e avisa uma vez; menos que isso não', async () => {
-  const { c } = await montar();
-  const avisos = [];
-  c.on('aviso', (a) => avisos.push(a));
-  let xp = 1150;
-  c.caca.consultar = async () => ({ atual: { slug: 'rota-1', nome: 'Rota 1', xpH: 1000 }, linhas: [{ slug: 'floresta', nome: 'Floresta', nivel: 50, xpH: xp }] });
-  const r = await c.extras.rodadaHuntMelhor();
-  assert.equal(r.ganho, 15);
-  assert.equal(c.cartoes()[0].huntMelhor.nome, 'Floresta');
-  assert.equal(avisos.filter((a) => a.tipo === 'melhorHunt').length, 1);
-  assert.equal(await c.extras.rodadaHuntMelhor(), null, 'a mesma conta só é conferida de novo em 30 min');
-  c.extras.huntConferida.clear();
-  xp = 1050;
-  assert.equal(await c.extras.rodadaHuntMelhor(), null);
-  assert.equal(c.cartoes()[0].huntMelhor, null);
-  c.encerrar();
-});
-
 test('automações: bola automática sem VIP é recusada; poção manda o auto.set inteiro pelo Guardião', async () => {
   const { c, ws } = await montar();
   const semVip = await c.extras.mudarAutomacoes('Ana', { autoBallSemParar: true });

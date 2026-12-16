@@ -1,7 +1,7 @@
 {
   "name": "pokehubidle-app",
-  "version": "1.5.1",
-  "description": "PokeHubIdle para celular e PC: as contas do PokeIdle sem navegador, do Android. Não oficial; sem ligação com o Pokeidle.io nem com a The Pokémon Company.",
+  "version": "2.0.0",
+  "description": "PokeHubIdle para celular: as contas do PokeIdle sem navegador, do Android. Não oficial; sem ligação com o Pokeidle.io nem com a The Pokémon Company.",
   "author": "Anderson Lucas Moreira <andersonlucasmb@gmail.com>",
   "license": "MIT",
   "private": true,
@@ -13,8 +13,7 @@
     "test": "node --test tests/*.test.js",
     "web": "node ferramentas/montar-web.mjs",
     "android:sync": "npm run web && npx cap sync android",
-    "conferir-jogo": "node ferramentas/conferir-jogo.mjs",
-    "pc": "npm run web && electron ."
+    "conferir-jogo": "node ferramentas/conferir-jogo.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",
@@ -22,8 +21,6 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.7.1",
-    "electron": "^45.5.0"
-  },
-  "main": "desktop/principal.mjs"
+    "@capacitor/cli": "^8.7.1"
+  }
 }

@@ -1,10 +1,10 @@
-// 1.5: o APK enxuto (só farm, lives, reabastecer e Onde caçar) e as lives contadas pela fila do lado nativo.
+// O app de celular (só farm, lives, reabastecer e Onde caçar) e as lives contadas pela fila do lado nativo.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Emissor } from '../nucleo/emissor.js';
 import { armazemNaMemoria } from '../nucleo/armazem.js';
 import { montarConfig } from '../nucleo/config-padrao.js';
-import { Controle, RODADAS_DO_ENXUTO } from '../nucleo/app/controle.js';
+import { Controle, RODADAS, TIPOS_DO_APP } from '../nucleo/app/controle.js';
 import { LivesDoApp } from '../nucleo/app/lives.js';
 import { definirSocketPadrao } from '../nucleo/sessao.js';
 
@@ -15,17 +15,19 @@ class SocketFalso extends Emissor {
 }
 definirSocketPadrao(() => new SocketFalso());
 
-test('Enxuto: só as rodadas do celular rodam; o PC roda todas', async () => {
-  const rodadas = (enxuto) => {
-    const nomes = [];
-    const c = new Controle({ armazem: armazemNaMemoria(), buscar: async () => ({ ok: false, status: 404, text: async () => '' }), config: montarConfig({ tempos: { ping: 0 } }), enxuto });
-    c.on('log', () => {});
-    for (const n of ['Mercado', 'Preços de pokémon', 'Galeria', 'Venda ao NPC', 'Lives', 'Reabastecer', 'Volta à hunt', 'Hunt melhor']) c.rodada(n, () => nomes.push(n));
-    return nomes;
-  };
-  assert.deepEqual(rodadas(true), ['Lives', 'Reabastecer', 'Volta à hunt']);
-  assert.equal(rodadas(false).length, 8);
-  assert.ok(RODADAS_DO_ENXUTO.has('Avisos'));
+test('2.0: o app só roda o que o celular usa (farm, lives, reabastecer, avisos e Termos)', async () => {
+  assert.deepEqual([...RODADAS].sort(), ['Atividade', 'Avisos', 'Leituras do jogo', 'Lives', 'Reabastecer', 'Volta à hunt']);
+  for (const t of ['mercado', 'compra', 'venda', 'chocadeira', 'passe', 'voto', 'objetivos', 'melhorHunt']) assert.ok(!TIPOS_DO_APP.includes(t), t);
+  const c = new Controle({ armazem: armazemNaMemoria(), buscar: async () => ({ ok: false, status: 404, text: async () => '' }), config: montarConfig({ tempos: { ping: 0 } }) });
+  c.on('log', () => {});
+  for (const k of ['mercado', 'pk', 'mais', 'galeria', 'vendaNpc', 'passeAuto', 'chocadeira']) assert.equal(c[k], undefined, k);
+  const vezes = [];
+  const relogio = { setInterval: (f, ms) => { vezes.push(ms); return vezes.length; }, clearInterval: () => {} };
+  const d = new Controle({ armazem: armazemNaMemoria(), buscar: async () => ({ ok: false, status: 404, text: async () => '' }), config: montarConfig({ tempos: { ping: 0 } }), relogio });
+  d.on('log', () => {});
+  d.iniciar([]);
+  assert.equal(vezes.length, RODADAS.length, 'um relógio por rodada, nada além');
+  d.encerrar();
 });
 
 test('Lives no celular: a fila do lado nativo conta tudo o que foi lido com o app minimizado', async () => {

@@ -12,6 +12,14 @@ export const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-ap
 // A mais nova primeiro. Toda versão do package.json precisa estar aqui (um teste confere).
 export const NOVIDADES_APP = [
   {
+    versao: '2.0.0',
+    itens: [
+      'O app agora é só para o celular: Contas (o farm), Onde caçar, Lives e Ajustes, com o Reabastecer de poções e bolas. O app fica menor e mais leve.',
+      'Mercado, vitrine, Bolsa, venda ao NPC, galeria, Passe, chocadeira, Torre e Guerra, objetivos, finanças e os avisos no Discord e no Telegram saíram daqui: continuam no PokeHubIdle do PC, que mantém tudo.',
+      'A versão de PC deste app (Electron) saiu. No PC, use o PokeHubIdle.',
+    ],
+  },
+  {
     versao: '1.5.1',
     itens: [
       'Torre e Guerra: quando fecha o ranking da semana da Torre, o prêmio da sua posição de agora e o próximo título, e o tamanho do time da guild na guerra (o time de 15). Tudo lido do próprio jogo, só para consulta.',
