@@ -12,6 +12,12 @@ export const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-ap
 // A mais nova primeiro. Toda versão do package.json precisa estar aqui (um teste confere).
 export const NOVIDADES_APP = [
   {
+    versao: '1.5.1',
+    itens: [
+      'Torre e Guerra: quando fecha o ranking da semana da Torre, o prêmio da sua posição de agora e o próximo título, e o tamanho do time da guild na guerra (o time de 15). Tudo lido do próprio jogo, só para consulta.',
+    ],
+  },
+  {
     versao: '1.5.0',
     itens: [
       'Celular (APK) enxuto: só as contas caçando, as lives, o reabastecer de poções e bolas e o Onde caçar. Mercado, finanças, galeria e o resto continuam na versão de PC, que mantém tudo.',

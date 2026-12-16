@@ -682,6 +682,18 @@
     ['Pokémon à venda: a vitrine do Mercado com a nota na evolução final e o ganho na revenda, com filtros e compra só no seu toque.', 'Pokémon for sale: the Market showcase with the score at the final evolution and the resale gain, with filters and buying only on your tap.', 'Pokémon en venta: el escaparate del Mercado con la nota en la evolución final y la ganancia en la reventa, con filtros y compra solo con tu toque.'],
     ['Precificar meus pokémon: preço sugerido em ouro e gemas, a faixa, quanto você recebe e quando evoluir compensa.', 'Price my pokémon: suggested price in gold and gems, the range, how much you get and when evolving pays off.', 'Poner precio a mis pokémon: precio sugerido en oro y gemas, el rango, cuánto recibes y cuándo conviene evolucionar.'],
     ['Tendências de preço: vendas por dia, preço típico e se está subindo ou caindo.', 'Price trends: sales per day, typical price and whether it is going up or down.', 'Tendencias de precio: ventas por día, precio típico y si sube o baja.'],
+    // 1.5.1
+    ["Torre: fecha o ranking da semana", "Tower: weekly ranking closes", "Torre: cierra el ranking de la semana"],
+    ["prêmio na posição de agora: {n} diamantes", "prize at your current position: {n} diamonds", "premio en la posición actual: {n} diamantes"],
+    ["prêmio na posição de agora: {n} diamantes e o selo", "prize at your current position: {n} diamonds and the seal", "premio en la posición actual: {n} diamantes y el sello"],
+    ["prêmio só até o {n}º lugar", "prizes only down to #{n}", "premio solo hasta el {n}º lugar"],
+    ["sem andar nesta semana ainda", "no floor this week yet", "sin piso esta semana todavía"],
+    ["Torre: próximo título", "Tower: next title", "Torre: próximo título"],
+    ["andar {n}: {*}", "floor {n}: {*}", "piso {n}: {*}"],
+    ["Guerra: time da guild", "War: guild team", "Guerra: equipo de la guild"],
+    ["até {n} no time", "up to {n} on the team", "hasta {n} en el equipo"],
+    ["Guerra de Guilds: a sua guild está em {n}º de {n} inscritas, abaixo do corte das {n}. Escale os {n} mais fortes em Guild → Guerra → Time da Guild.", "Guild War: your guild is #{n} of {n} registered, below the cut of {n}. Put your {n} strongest in Guild → War → Guild Team.", "Guerra de Guilds: tu guild está en el {n}º de {n} inscritas, debajo del corte de las {n}. Pon a los {n} más fuertes en Guild → Guerra → Equipo de la Guild."],
+    ["Torre e Guerra: quando fecha o ranking da semana da Torre, o prêmio da sua posição de agora e o próximo título, e o tamanho do time da guild na guerra (o time de 15). Tudo lido do próprio jogo, só para consulta.", "Tower and War: when the Tower's weekly ranking closes, the prize for your current position and the next title, and the size of the guild team in the war (the team of 15). All read from the game itself, just to look at.", "Torre y Guerra: cuándo cierra el ranking semanal de la Torre, el premio de tu posición actual y el próximo título, y el tamaño del equipo de la guild en la guerra (el equipo de 15). Todo leído del propio juego, solo para consultar."],
     // 1.5
     ["No PC: Monitor de CPU e memória por parte, relatório flutuante sempre por cima e atalhos de teclado (F{n} mostra a lista).", "On PC: CPU and memory Monitor by part, floating report always on top and keyboard shortcuts (F{n} shows the list).", "En el PC: Monitor de CPU y memoria por parte, informe flotante siempre encima y atajos de teclado (F{n} muestra la lista)."],
     ["O jogo não mandou nenhuma hunt da Outland nesta conexão.", "The game sent no Outland hunt in this connection.", "El juego no mandó ninguna hunt de la Outland en esta conexión."],

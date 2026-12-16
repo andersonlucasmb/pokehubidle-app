@@ -35,7 +35,61 @@ export function limparTorre(m, agora = Date.now()) {
     tokens: Math.max(0, Math.floor(n(i.tokens))),
     hoje,
     recordeSemana: rec,
+    // 1.1.4: campos que vieram no update do jogo (conferidos pelo nome no registro da 1.1.3)
+    semana: inteiroOuNulo(i.semana),
+    fimDaSemana: instante(i.fimDaSemana),
+    marcos: andaresDosMarcos(i.marcos),
   };
+}
+
+const inteiroOuNulo = (v) => (v != null && v !== '' && Number.isSafeInteger(Number(v)) ? Number(v) : null);
+
+/** Data em ms (aceita ms, segundos ou texto de data); null se não der para ler. */
+function instante(v) {
+  if (typeof v === 'string' && v && !/^\d+$/.test(v)) { const t = Date.parse(v); return Number.isFinite(t) ? t : null; }
+  const x = Number(v);
+  if (!Number.isFinite(x) || x <= 0) return null;
+  if (x > 1e12) return x;
+  if (x > 1e9) return x * 1000;
+  return null;
+}
+
+/** Andares de marco que a conta já alcançou: lista de números, lista de { andar } ou { 20: …, 60: … }. */
+function andaresDosMarcos(m) {
+  let lista = [];
+  if (Array.isArray(m)) lista = m.map((x) => (x && typeof x === 'object' ? x.andar : x));
+  else if (m && typeof m === 'object') lista = Object.entries(m).filter(([, v]) => v).map(([k]) => k);
+  else return null;
+  return [...new Set(lista.map(Number).filter((x) => Number.isSafeInteger(x) && x >= 1 && x <= 100))].sort((a, b) => a - b);
+}
+
+/**
+ * Fim da semana do ranking da Torre e o prêmio da posição atual. Os prêmios e os títulos vêm do próprio jogo
+ * (shared/torre.mjs, guardado no jogo-cache); sem ele, não mostra prêmio. Só leitura: o hub nunca entra na Torre.
+ */
+export function relogioDaSemanaTorre(torre, agora = Date.now(), mod = null) {
+  if (!torre?.ligada) return null;
+  const fim = torre.fimDaSemana ?? (torre.semana != null && typeof mod?.fimDaSemanaTorre === 'function' ? instante(mod.fimDaSemanaTorre(torre.semana)) : null);
+  if (!fim || fim <= agora) return null;
+  const pos = torre.recordeSemana?.posicao;
+  let detalhe = '';
+  if (pos && typeof mod?.premioDaSemanaTorre === 'function') {
+    const p = mod.premioDaSemanaTorre(pos);
+    if (p?.diamantes) detalhe = p.selo ? `prêmio na posição de agora: ${p.diamantes} diamantes e o selo` : `prêmio na posição de agora: ${p.diamantes} diamantes`;
+    else if (n(mod.PREMIADOS_SEMANA_TORRE) > 0) detalhe = `prêmio só até o ${n(mod.PREMIADOS_SEMANA_TORRE)}º lugar`;
+  } else if (!torre.recordeSemana) detalhe = 'sem andar nesta semana ainda';
+  return { nome: 'Torre: fecha o ranking da semana', ate: fim, pronto: false, detalhe };
+}
+
+/** O próximo título da Torre (andar de marco que a conta ainda não alcançou), pelos marcos do próprio jogo. */
+export function proximoMarcoDaTorre(torre, mod = null) {
+  if (!torre?.ligada || !Array.isArray(torre.marcos) || !mod?.MARCOS_TORRE) return null;
+  const andares = (Array.isArray(mod.ANDARES_DE_MARCO) ? mod.ANDARES_DE_MARCO : Object.keys(mod.MARCOS_TORRE).map(Number).sort((a, b) => a - b));
+  const proximo = andares.find((a) => !torre.marcos.includes(a));
+  if (!proximo) return null;
+  const chave = mod.MARCOS_TORRE[proximo]?.titulo;
+  const titulo = (chave && mod.NOMES_TITULO_TORRE?.[chave]) || chave || '';
+  return { nome: 'Torre: próximo título', ate: null, pronto: false, detalhe: titulo ? `andar ${proximo}: ${titulo}` : `andar ${proximo}` };
 }
 
 /** Pedir a informação da Torre de novo? (a cada 10 min, e logo depois da virada do dia) */
@@ -80,6 +134,8 @@ export function resumoDaGuerra(pvp, guildId, agora = Date.now()) {
     em: agora,
     proximaEm: n(pvp.proximoEm) || null,
     vagas,
+    // tamanho máximo do time da guild na guerra (campo maxTime, que veio no update do jogo)
+    time: n(pvp.maxTime) > 0 ? Math.floor(n(pvp.maxTime)) : null,
     inscritas: registradas.length,
     inscrita,
     posicao,
@@ -104,11 +160,17 @@ export function relogioDaGuerra(g, agora = Date.now()) {
   return { nome: 'Guerra de Guilds', ate: g.proximaEm, pronto: false, alerta: !!g.foraDoCorte, detalhe };
 }
 
+/** O tamanho do time da guild na guerra, quando o jogo manda (só leitura: quem escala o time é você no jogo). */
+export function relogioDoTimeDaGuerra(g) {
+  if (!g?.time) return null;
+  return { nome: 'Guerra: time da guild', ate: null, pronto: false, detalhe: `até ${g.time} no time` };
+}
+
 // Campos que o hub já usa em cada resposta. O resto (o jogo pode ter mandado coisa nova num update, como o time
 // de 15 da guerra ou os prêmios da Torre) vai para o registro só pelo NOME, nunca pelo valor, para conferir.
 export const CAMPOS_CONHECIDOS = Object.freeze({
-  torre: ['ligada', 'usadaHoje', 'ativa', 'proximaVirada', 'tokens', 'hoje', 'recordeSemana'],
-  pvp: ['vagas', 'registradas', 'minhaRegistrada', 'autoRegistro', 'proximoEm', 'ultima'],
+  torre: ['ligada', 'usadaHoje', 'ativa', 'proximaVirada', 'tokens', 'hoje', 'recordeSemana', 'semana', 'fimDaSemana', 'marcos'],
+  pvp: ['vagas', 'registradas', 'minhaRegistrada', 'autoRegistro', 'proximoEm', 'ultima', 'maxTime'],
   anuncio: ['id', 'tipo', 'estado', 'ficha', 'preco', 'moeda', 'qtd', 'vendedor', 'vendedorId', 'compravelEm'],
 });
 export const ROTULO_CAMPOS = Object.freeze({ torre: 'Torre Eterna', pvp: 'Guerra de Guilds', anuncio: 'vitrine do Mercado' });
@@ -123,6 +185,7 @@ export function camposNovos(obj, conhecidos = []) {
 /** Aviso da guerra para o painel (ou null). */
 export function avisoDaGuerra(g) {
   if (!g) return null;
+  if (g.foraDoCorte && g.time) return `Guerra de Guilds: a sua guild está em ${g.posicao}º de ${g.inscritas} inscritas, abaixo do corte das ${g.vagas}. Escale os ${g.time} mais fortes em Guild → Guerra → Time da Guild.`;
   if (g.foraDoCorte) return `Guerra de Guilds: a sua guild está em ${g.posicao}º de ${g.inscritas} inscritas, abaixo do corte das ${g.vagas}. Escale os mais fortes em Guild → Guerra → Time da Guild.`;
   if (g.ultima?.foraDoCorte) return `Guerra de Guilds: na última guerra, a sua guild ficou fora do corte das ${g.vagas} e não lutou.`;
   return null;

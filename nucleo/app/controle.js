@@ -328,7 +328,7 @@ export class Controle extends Emissor {
 
   relogios(s, agora = this.agora()) {
     try {
-      return relogiosDaConta(s.conta, { ovos: this.caca.jogo?.mod?.chocadeira?.OVO_POR_ID, torre: s.torre, guerra: s.conta?.guild?.id != null ? s.guerra : null }, agora)
+      return relogiosDaConta(s.conta, { ovos: this.caca.jogo?.mod?.chocadeira?.OVO_POR_ID, modTorre: this.caca.jogo?.mod?.torre, torre: s.torre, guerra: s.conta?.guild?.id != null ? s.guerra : null }, agora)
         .filter((r) => (r.ate || r.pronto || r.livre) && r.grupo !== 'Lives' && r.nome !== 'VIP')
         .sort((a, b) => (b.pronto - a.pronto) || (!!b.livre - !!a.livre) || ((a.ate ?? Infinity) - (b.ate ?? Infinity)));
     } catch { return []; }
