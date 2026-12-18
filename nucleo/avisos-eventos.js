@@ -1,14 +1,10 @@
 // Avisos que nascem de um evento na hora (não de uma situação que dura): shiny, drop raro, desmaio, e a
 // hunt melhor que libera quando o treinador sobe de nível. Sem Electron, para dar para testar.
 
-// Fragmentos que valem aviso (ids do cliente 1.488.1). O boss token (70000) é comum demais para avisar.
-export const DROPS_RAROS = {
-  70011: 'Fragmento de chave',
-  70012: 'Fragmento de shiny',
-  70013: 'Fragmento de bicicleta',
-  70014: 'Fragmento mega',
-  70015: 'Fragmento mega shiny',
-};
+import { DROPS_RAROS, DROPS_RAROS_PADRAO, dropsRarosDoEvento, idsQueAvisam } from './drops-raros.js';
+
+// Os drops que valem aviso vêm de drops-raros.js (a lista do jogo; o boss token é comum demais para avisar).
+export { DROPS_RAROS };
 const MIN = 60_000;
 const DESMAIO_JANELA_MS = 10 * MIN;
 
@@ -17,6 +13,14 @@ export class AvisosDeEventos {
     this.desmaios = new Map(); // nick -> [em]
     this.ultimoDesmaioAvisado = new Map(); // nick -> em
     this.selvagem = new Map(); // nick -> nome do selvagem da luta de agora
+    this.catalogoDrops = DROPS_RAROS_PADRAO;
+    this.dropsQueAvisam = idsQueAvisam(DROPS_RAROS_PADRAO);
+  }
+
+  /** Quais drops avisam: o catálogo (com os ids do welcome) e os que você desligou. */
+  mudarDrops(catalogo, desligados = {}) {
+    this.catalogoDrops = catalogo?.length ? catalogo : DROPS_RAROS_PADRAO;
+    this.dropsQueAvisam = idsQueAvisam(this.catalogoDrops, desligados);
   }
 
   /**
@@ -34,11 +38,12 @@ export class AvisosDeEventos {
       const p = e.pokemon;
       return { tipo: 'shiny', titulo: `${nick}: shiny capturado!`, texto: `${p.nome ?? 'Pokémon'} shiny${p.level ? `, nível ${p.level}` : ''}${p.quality != null ? `, qualidade ${Number(p.quality).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}` : ''}.`, alvo: 'conta:capturas', imagem: { pokemon: [p.lookShiny, p.looktype].map(Number).filter((x) => x > 1), nome: p.nome ?? null } };
     }
-    if (e.k === 'morte' && e.quem === 'selvagem') {
-      const raros = (Array.isArray(e.drops) ? e.drops : []).filter((d) => DROPS_RAROS[Number(d?.itemId)]);
+    if ((e.k === 'morte' && e.quem === 'selvagem') || e.k === 'bossMorto') {
+      const raros = dropsRarosDoEvento(e, this.dropsQueAvisam);
       if (!raros.length) return null;
-      const nomes = raros.map((d) => `${nomeDoItem(Number(d.itemId)) ?? DROPS_RAROS[Number(d.itemId)]}${Number(d.qtd) > 1 ? ` ×${d.qtd}` : ''}`);
-      return { tipo: 'drop', titulo: `${nick}: drop raro!`, texto: `${nomes.join(', ')}${e.nome ? `, de ${e.nome}` : ''}.`, alvo: 'hub', imagem: { item: Number(raros[0].itemId) } };
+      const nomeDoCatalogo = (id) => this.catalogoDrops.find((d) => d.id === id)?.nome ?? DROPS_RAROS[id] ?? `Item ${id}`;
+      const nomes = raros.map((d) => `${nomeDoItem(Number(d.itemId)) ?? nomeDoCatalogo(Number(d.itemId))}${Number(d.qtd) > 1 ? ` ×${d.qtd}` : ''}`);
+      return { tipo: 'drop', titulo: `${nick}: drop raro${e.k === 'bossMorto' ? ' do boss' : ''}!`, texto: `${nomes.join(', ')}${e.nome ? `, de ${e.nome}` : ''}.`, alvo: 'hub', imagem: { item: Number(raros[0].itemId) } };
     }
     if (e.k === 'marketVendido') {
       // Venda de um anúncio seu no mercado da comunidade (moeda 'orb' = gemas; o resto é ouro).
@@ -101,5 +106,18 @@ export function avisoDeHuntMelhor({ nick, consulta, novas, ganhoMinimo = 0.05 })
   return {
     tipo: 'melhorHunt', chave: `melhor:${nick}:${melhor.slug}`,
     titulo: `${nick}: hunt melhor liberada`, texto: `${melhor.nome} (nível ${melhor.nivel}): ${pct}. A troca é você quem faz, em Onde caçar.`, alvo: 'caca',
+  };
+}
+
+/**
+ * Verificação de humano (o jogo mandou captcha.pedir): enquanto você não confirmar no jogo, as ações da conta ficam
+ * suspensas. O hub nunca responde o desafio por você.
+ */
+export function avisoDeVerificacao(nick, { celular = false } = {}) {
+  return {
+    tipo: 'captcha', chave: `captcha:${nick}`,
+    titulo: `${nick}: o jogo pediu verificação de humano`,
+    texto: `Enquanto você não confirmar, as ações da conta ficam suspensas. ${celular ? 'Toque em Ver o jogo' : 'Abra Ver o jogo'} e confirme que é você; o ${celular ? 'app' : 'hub'} não responde o desafio por você.`,
+    alvo: nick,
   };
 }

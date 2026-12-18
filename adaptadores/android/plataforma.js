@@ -137,13 +137,15 @@ export async function buscar(url, opcoes = {}) {
 // ---------- lives (players atrás da tela do app) ----------
 
 export const livesNativas = {
-  abrir: (lugar, plataforma, canal, qualidade) => ponte().livesAbrir({ lugar, plataforma, canal, qualidade: qualidade ?? '' }),
+  abrir: (lugar, plataforma, canal, qualidade, perfil = null) => ponte().livesAbrir({ lugar, plataforma, canal, qualidade: qualidade ?? '', perfil: perfil ?? '' }),
   fechar: (lugar) => ponte().livesFechar({ lugar }),
   async ler(lugar, plataforma, pegarBau) {
     const r = await ponte().livesLer({ lugar, plataforma, pegarBau: !!pegarBau });
     try { return JSON.parse(r.json); } catch { return null; }
   },
-  entrar: (plataforma) => ponte().livesEntrar({ plataforma }),
+  entrar: (plataforma, perfil = null) => ponte().livesEntrar({ plataforma, perfil: perfil ?? '' }),
+  // Lives em mais de uma conta (2.1): o celular separa o login por conta?
+  perfis: () => ponte().livesPerfis(),
   // Leituras feitas pelo lado nativo (continuam com o app minimizado).
   async fila(pegarBau) {
     const r = await ponte().livesFila({ pegarBau: !!pegarBau });
@@ -169,7 +171,10 @@ export const android = {
   abrirInicioAutomatico: () => ponte().abrirInicioAutomatico(),
   abrirAjustesDoApp: () => ponte().abrirAjustesDoApp(),
   pedirNotificacoes: () => ponte().pedirNotificacoes(),
-  notificar: (aviso) => ponte().notificar({ chave: aviso.chave ?? `${aviso.tipo}:${aviso.titulo}`, titulo: aviso.titulo, texto: aviso.texto ?? '' }),
+  // Verificação de humano: o aviso ganha o botão "Ver o jogo" da conta (quem confirma é você, no jogo).
+  notificar: (aviso) => ponte().notificar({ chave: aviso.chave ?? `${aviso.tipo}:${aviso.titulo}`, titulo: aviso.titulo, texto: aviso.texto ?? '', verJogo: aviso.tipo === 'captcha' && aviso.alvo ? aviso.alvo : '' }),
+  // Aviso tocado com o app fechado: qual ação ele pediu (hoje só abrir o jogo de uma conta). Lida uma vez.
+  acaoPendente: () => ponte().acaoPendente(),
   vpn: () => ponte().vpn(),
   salvarArquivo: (nome, texto) => ponte().salvarArquivo({ nome, texto }),
   abrirPagina: (url) => ponte().abrirPagina({ url }),

@@ -62,6 +62,8 @@ const VALIDADORES = {
   // Torre Eterna: só a consulta que a janela da Torre faz ao abrir (entrada do dia, virada às 18h). Entrar,
   // escolher e sair da Torre (torre.entrar, torre.escolher, torre.sair) custam Boss Token ou mudam a subida: não passam.
   'torre.info': (m) => Object.keys(m).every((k) => k === 't'),
+  // Treinadores online: a mesma consulta que a janela do jogo faz ao abrir (pessoas únicas e o recorde). Só leitura.
+  'online.unicos': (m) => Object.keys(m).every((k) => k === 't'),
   // Guerra de Guilds: só a consulta do painel (inscritas, força e o corte das 64). Inscrever e escalar não passam.
   'guild.pvp.info': (m) => (m.forca === undefined || m.forca === 1) && Object.keys(m).every((k) => ['t', 'forca'].includes(k)),
   // Loja de ouro da tela oficial: poções/revives são kind 'item', bolas são kind 'ball'; até 9.999 por compra.

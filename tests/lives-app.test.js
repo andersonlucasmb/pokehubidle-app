@@ -77,3 +77,42 @@ test('lives: sem conta online fecha tudo; config inválida volta ao padrão', as
   assert.equal(n.lugares[0].canal, 'auto');
   assert.deepEqual([n.lugares[1].canal, n.lugares[1].qualidade], ['meuCanal', '160p']);
 });
+
+test('2.1: lives em outra conta, cada uma no próprio login, sem repetir canal; parada depois de 15 min', async () => {
+  const ctl = ctlFalso({ twitch: [{ canal: 'canalA' }, { canal: 'canalB' }], kick: [] });
+  const bia = { nick: 'Bia', status: 'online', resumo: () => ({ nick: 'Bia' }) };
+  ctl.hub.sessoes.set('Bia', bia);
+  ctl.principal = () => 'Ana';
+  const p = plataformaFalsa();
+  const abertura = new Map();
+  p.abrir = async (i, pl, c, q, perfil) => { p.abertos.set(i, { p: pl, c, q }); abertura.set(i, perfil ?? null); };
+  p.perfis = async () => ({ suportado: true });
+  const l = new LivesDoApp(ctl, { plataforma: p, sortear: () => 0 });
+  await l.carregar();
+  await l.mudar({ ligado: true, lugar: 1, canal: 'auto' });
+  assert.equal(p.abertos.get(0).c, 'canalA');
+  assert.equal(p.abertos.get(1).c, 'canalB');
+  // Liga as lives na Bia e põe o lugar 2 nela: abre no perfil dela, sem repetir o canal do lugar 1.
+  await l.mudar({ conta: 'Bia', contaLigada: true });
+  await l.mudar({ lugar: 1, dono: 'Bia' });
+  assert.equal(abertura.get(1), 'Bia');
+  assert.equal(abertura.get(0), null);
+  assert.notEqual(p.abertos.get(0).c, p.abertos.get(1).c, 'um canal não fica em duas contas');
+  // Sub da Bia em canalA: o canal fica com ela.
+  await l.marcarSub('twitch', 'canalA', true, 'Bia');
+  await l.aplicar();
+  assert.equal(p.abertos.get(1).c, 'canalA');
+  assert.equal(p.abertos.get(0).c, 'canalB');
+  const r = l.resumo();
+  assert.equal(r.contas.find((c) => c.nick === 'Bia').ligada, true);
+  assert.equal(r.contando, 2);
+  ctl.avancar(16 * 60_000);
+  const r2 = l.resumo();
+  assert.equal(r2.contando, 0, 'sem ponto em 15 min: paradas');
+  assert.ok(r2.lugares[0].parada);
+  // Celular sem perfis: tudo volta para a principal.
+  const l2 = new LivesDoApp(ctl, { plataforma: { ...plataformaFalsa(), perfis: async () => ({ suportado: false }) }, sortear: () => 0 });
+  await l2.carregar();
+  assert.equal(l2.config.contas.Bia, true, 'a escolha fica guardada');
+  assert.equal(await l2.perfisSuportados(), false);
+});

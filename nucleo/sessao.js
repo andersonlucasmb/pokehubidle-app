@@ -7,6 +7,8 @@ import { Emissor } from './emissor.js';
 import * as P from './protocolo.js';
 import { contarEvento, criarMescla, metricasNovas, ritmo } from './metricas.js';
 import { CAMPOS_CONHECIDOS, ROTULO_CAMPOS, camposNovos, ehTorre, limparTorre, resumoDaGuerra } from './torre-guerra.js';
+import { tetoDaConta } from './teto.js';
+import { limparOnlineUnicos } from './online.js';
 
 // Situações em que o hub NÃO reconecta sozinho.
 const SEM_RECONEXAO = new Set([
@@ -72,6 +74,18 @@ function ativoDoResumo(c) {
 // (on('open'|'message'|'close'|'error'), send, close, readyState).
 let socketPadrao = null;
 export function definirSocketPadrao(fn) { socketPadrao = fn; }
+
+// Pokémon em campo (1.2): a equipe na ordem dos slots, com quem está desmaiado (vida zerada) marcado.
+function equipeDoResumo(c) {
+  const lista = (Array.isArray(c.pokemons) ? c.pokemons : []).filter((p) => p.slot != null).sort((a, b) => Number(a.slot) - Number(b.slot)).slice(0, 6);
+  return lista.map((pk) => ({
+    nome: pk.nome ?? null,
+    nivel: Number.isFinite(Number(pk.level)) ? Number(pk.level) : null,
+    looktypes: [pk.shiny ? pk.lookShiny : null, pk.looktype].map(Number).filter((x) => x > 1),
+    desmaiado: pk.hp != null && Number(pk.hp) <= 0,
+    ativo: pk.id === c.activeId,
+  }));
+}
 
 export class Sessao extends Emissor {
   constructor({
@@ -163,6 +177,7 @@ export class Sessao extends Emissor {
     this.conexoes++;
     this.welcomeNestaConexao = false;
     this.vivoNestaConexao = false;
+    this.captcha = null; // conexão nova: se a verificação ainda estiver pendente, o jogo pede de novo
     this.loginVivoEm = this.agora();
     this.ultimaMsgEm = this.agora();
     this.ultimaMsgJogo = this.agora();
@@ -219,6 +234,26 @@ export class Sessao extends Emissor {
       case 'vivo':
         this.loginVivoEm = this.agora();
         this.vivoNestaConexao = true;
+        return;
+      case 'captcha.pedir':
+        // Verificação de humano (Termos, seção 5): as ações da conta ficam suspensas até alguém confirmar no jogo.
+        // Nunca respondemos o desafio: só paramos os comandos e avisamos.
+        if (!this.captcha) {
+          this.captcha = { desde: this.agora() };
+          this.emit('log', `${this.nick}: o jogo pediu verificação de humano; os comandos desta conta ficam parados até você confirmar no jogo`);
+          this.emit('captcha', { nick: this.nick, pedido: true });
+        }
+        return;
+      case 'captcha.ok':
+        if (this.captcha) {
+          this.captcha = null;
+          this.emit('log', `${this.nick}: verificação de humano confirmada`);
+          this.emit('captcha', { nick: this.nick, pedido: false });
+        }
+        return;
+      case 'onlineUnicos':
+        // Resposta da janela "Treinadores online" (online.unicos, só leitura): pessoas únicas e o recorde.
+        this.emit('onlineUnicos', { nick: this.nick, dados: limparOnlineUnicos(m, this.agora()) });
         return;
       case 'welcome':
         this.welcomeNestaConexao = true;
@@ -506,6 +541,7 @@ export class Sessao extends Emissor {
       nivel: Number.isFinite(Number(c.level)) && c.level != null ? Number(c.level) : null,
       nivelPct: fracaoDoNivel(c.xp, c.xpNivel, c.xpProximo),
       ativo: ativoDoResumo(c),
+      equipe: equipeDoResumo(c),
       lives: {
         twitch: resumoLive(c.twitch, 'login'),
         kick: resumoLive(c.kick, 'slug'),
@@ -521,6 +557,9 @@ export class Sessao extends Emissor {
       quedas: this.quedas,
       torre: this.torre ?? null,
       guerra: this.guerra ?? null,
+      // Verificação de humano pendente (desde quando) e o limite de pokémon (Depot e Coleção).
+      captcha: this.captcha ?? null,
+      teto: tetoDaConta(c),
       termosVersao: this.termos?.versao,
     };
   }

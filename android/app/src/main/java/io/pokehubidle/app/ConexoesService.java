@@ -69,10 +69,16 @@ public class ConexoesService extends Service {
         criarCanais(ctx);
         Intent abrir = new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(ctx, 0, abrir, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        // 2.1: a primeira linha é o resumo (contas e "Lives 3/4 contando"); as outras, uma por live, aparecem
+        // quando você abre a notificação.
+        String tudo = texto != null ? texto : "Contas conectadas";
+        int quebra = tudo.indexOf('\n');
+        String primeira = quebra >= 0 ? tudo.substring(0, quebra) : tudo;
         return new NotificationCompat.Builder(ctx, CANAL)
             .setSmallIcon(R.drawable.ic_notificacao)
             .setContentTitle("PokeHubIdle")
-            .setContentText(texto != null ? texto : "Contas conectadas")
+            .setContentText(primeira)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(tudo))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)

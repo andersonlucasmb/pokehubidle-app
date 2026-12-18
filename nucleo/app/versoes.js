@@ -12,6 +12,18 @@ export const PAGINA_VERSOES = 'https://github.com/andersonlucasmb/pokehubidle-ap
 // A mais nova primeiro. Toda versão do package.json precisa estar aqui (um teste confere).
 export const NOVIDADES_APP = [
   {
+    versao: '2.1.0',
+    itens: [
+      'Verificação de humano: quando o jogo pede, o app para de mandar comandos pela conta e avisa, com o botão Ver o jogo para você confirmar. O app nunca responde por você.',
+      'Limite de 4 contas: os avisos explicam quando o celular e o PC juntos passam do limite da rede, ou quando a mesma conta está aberta nos dois. Antes de cada conta nova, o app pergunta do Grupo de Vínculo; na primeira abertura, mostra as regras do jogo.',
+      'Depot e Coleção: "Depot N / 5.000" no cartão, com aviso em 95%. Drops raros: a lista vem do jogo e você escolhe quais avisam (Ajustes > Drops raros).',
+      'Treinadores online no topo (toque para ver pessoas diferentes, países e o recorde). Ajustes com um resumo em cada seção, Aplicar em todas as contas nas automações e Todas na conexão leve com um botão.',
+      'Cartão da conta: o pokémon em campo (quem desmaiou fica com um X), nível, sessão, custos e Depot, e você escolhe o que aparece.',
+      'Lives: em outras contas (4 no total no celular, cada conta com o próprio login da Twitch e da Kick; um canal não vai para duas contas), prioridade por canal com o sub primeiro, "Lives 3/4 contando" na notificação e aviso de live parada há 15 min. Antes de entrar na Kick de outra conta, o aviso: essa Kick fica presa àquela conta para sempre.',
+      'Atualizar: Ajustes > Versão e novidades mostra a última publicada e baixa o APK direto. Telas revistas para celular pequeno, deitado e com fonte grande.',
+    ],
+  },
+  {
     versao: '2.0.0',
     itens: [
       'O app agora é só para o celular: Contas (o farm), Onde caçar, Lives e Ajustes, com o Reabastecer de poções e bolas. O app fica menor e mais leve.',
@@ -108,7 +120,10 @@ export function lerUltimaVersao(json) {
   if (!/^\d+\.\d+\.\d+$/.test(versao)) return null;
   const html = String(json?.html_url ?? '');
   const url = html === PAGINA_VERSOES || html.startsWith(`${PAGINA_VERSOES}/`) ? html : PAGINA_VERSOES;
-  return { versao, url };
+  // 2.1: o APK assinado da versão, para baixar direto (só um endereço de download desta mesma página de versões).
+  const ativo = (Array.isArray(json?.assets) ? json.assets : []).find((a) => /^PokeHubIdle-\d+\.\d+\.\d+\.apk$/.test(String(a?.name ?? '')) && String(a?.browser_download_url ?? '').startsWith(`${PAGINA_VERSOES}/download/`));
+  const publicadaEm = Date.parse(json?.published_at ?? '') || null;
+  return { versao, url, apk: ativo ? String(ativo.browser_download_url) : null, apkMB: ativo?.size ? Math.round(Number(ativo.size) / 1048576) : null, publicadaEm };
 }
 
 /** Há versão nova? (só se a publicada for maior que a aberta) */

@@ -10,11 +10,14 @@
 // `lugares`: [{ plataforma, escolha: { canal }, canal }]. Devolve [{ destino, substituto }] na mesma ordem.
 export const SO_MANUAL = new Set();
 
-export function distribuirLives(lugares, aoVivo, { soManual = SO_MANUAL, subs = {} } = {}) {
+// `prioridade`: { twitch: ['canal', ...], kick: [...] } — a ordem que você escolheu para os canais (depois dos subs).
+export function distribuirLives(lugares, aoVivo, { soManual = SO_MANUAL, subs = {}, prioridade = {} } = {}) {
   const ehSub = (p, c) => (subs[p] ?? []).includes(c);
+  const posicao = (p, c) => { const i = (prioridade[p] ?? []).indexOf(c); return i < 0 ? Infinity : i; };
   const lista = (p) => {
-    const l = aoVivo[p] ?? [];
-    return [...l.filter((o) => ehSub(p, o.canal)), ...l.filter((o) => !ehSub(p, o.canal))];
+    const l = (aoVivo[p] ?? []).map((o, i) => ({ o, i }));
+    l.sort((a, b) => (ehSub(p, b.o.canal) - ehSub(p, a.o.canal)) || (posicao(p, a.o.canal) - posicao(p, b.o.canal)) || (a.i - b.i));
+    return l.map((x) => x.o);
   };
   const temLista = (p) => (aoVivo[p] ?? []).length > 0;
   const noAr = (p, c) => !temLista(p) || (aoVivo[p] ?? []).some((o) => o.canal === c);
@@ -53,4 +56,39 @@ export function distribuirLives(lugares, aoVivo, { soManual = SO_MANUAL, subs = 
     const fixa = !['auto', 'off'].includes(l.escolha.canal);
     return { destino: d, substituto: fixa && d !== l.escolha.canal && d != null };
   });
+}
+
+/**
+ * Lives em mais de uma conta do jogo (cada uma com o próprio login da Twitch/Kick).
+ *  grupos: [{ dono, lugares, subs, prioridade }] na ordem das contas (a principal primeiro).
+ *  1. um canal onde só uma das contas é sub fica reservado para ela (a conta com sub assiste esse canal primeiro);
+ *  2. sem `permitirMesmoCanal` (o padrão), um canal nunca é assistido por duas contas suas ao mesmo tempo;
+ *  3. dentro de cada conta, valem as mesmas regras de distribuirLives (com os subs e a prioridade dela).
+ * A lista do jogo (aoVivo) é a mesma para todas: são os streamers oficiais.
+ * Devolve { [dono]: [{ destino, substituto }] }.
+ */
+export function distribuirEntreContas(grupos, aoVivo, { permitirMesmoCanal = false, soManual = SO_MANUAL } = {}) {
+  const ehSub = (g, p, c) => (g.subs?.[p] ?? []).includes(c);
+  const usados = new Set();
+  const chave = (p, c) => `${p}:${c}`;
+  const out = {};
+  grupos.forEach((g, gi) => {
+    // canais reservados: sub de outra conta (que ainda vai escolher) e não desta
+    const reservado = (p, c) => !ehSub(g, p, c) && grupos.some((o, oi) => oi > gi && ehSub(o, p, c));
+    const visivel = {};
+    for (const p of Object.keys(aoVivo ?? {})) {
+      visivel[p] = (aoVivo[p] ?? []).filter((o) => !reservado(p, o.canal) && (permitirMesmoCanal || !usados.has(chave(p, o.canal))));
+    }
+    // live fixa já usada por uma conta anterior: nesta conta ela fica de fora (o lugar pega outra ou fica vazio)
+    const lugares = g.lugares.map((l) => {
+      const fixa = !['auto', 'off'].includes(l.escolha?.canal);
+      if (fixa && !permitirMesmoCanal && usados.has(chave(l.plataforma, l.escolha.canal))) return { ...l, escolha: { ...l.escolha, canal: 'auto' }, canal: l.canal === l.escolha.canal ? null : l.canal };
+      if (!permitirMesmoCanal && l.canal && usados.has(chave(l.plataforma, l.canal))) return { ...l, canal: null };
+      return l;
+    });
+    const plano = distribuirLives(lugares, visivel, { soManual, subs: g.subs ?? {}, prioridade: g.prioridade ?? {} });
+    plano.forEach((r, i) => { if (r.destino) usados.add(chave(lugares[i].plataforma, r.destino)); });
+    out[g.dono] = plano;
+  });
+  return out;
 }

@@ -405,18 +405,35 @@ public class PokeHubPlugin extends Plugin {
         Intent abrir = new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(ctx, 3, abrir, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         String texto = call.getString("texto", "");
-        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) {
-            nm.notify(100 + (chave.hashCode() & 0x7fffff), new NotificationCompat.Builder(ctx, ConexoesService.CANAL_AVISOS)
-                .setSmallIcon(R.drawable.ic_notificacao)
-                .setContentTitle(call.getString("titulo", "PokeHubIdle"))
-                .setContentText(texto)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(texto))
-                .setAutoCancel(true)
-                .setContentIntent(pi)
-                .build());
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, ConexoesService.CANAL_AVISOS)
+            .setSmallIcon(R.drawable.ic_notificacao)
+            .setContentTitle(call.getString("titulo", "PokeHubIdle"))
+            .setContentText(texto)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(texto))
+            .setAutoCancel(true)
+            .setContentIntent(pi);
+        // Verificação de humano (1.2): botão "Ver o jogo" que abre a tela do jogo daquela conta. Quem confirma é você.
+        String verJogo = call.getString("verJogo", "");
+        if (verJogo != null && verJogo.matches("[\\w.-]{1,40}")) {
+            Intent jogo = new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_VER_JOGO, verJogo);
+            PendingIntent pj = PendingIntent.getActivity(ctx, 4000 + (verJogo.hashCode() & 0xfff), jogo, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            b.addAction(0, "Ver o jogo", pj).setContentIntent(pj).setPriority(NotificationCompat.PRIORITY_HIGH);
         }
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify(100 + (chave.hashCode() & 0x7fffff), b.build());
         call.resolve();
+    }
+
+    // Ação pedida por um aviso tocado com o app fechado (hoje: abrir a tela do jogo de uma conta). Lida uma vez.
+    static volatile String acaoVerJogo = null;
+
+    @PluginMethod
+    public void acaoPendente(PluginCall call) {
+        JSObject o = new JSObject();
+        String nick = acaoVerJogo;
+        acaoVerJogo = null;
+        if (nick != null) o.put("verJogo", nick);
+        call.resolve(o);
     }
 
     // ---- VPN e proxy (o jogo bloqueia; o app só lembra de desligar) ----
@@ -554,13 +571,18 @@ public class PokeHubPlugin extends Plugin {
         String plataforma = call.getString("plataforma", "");
         String canal = call.getString("canal", "");
         String qualidade = call.getString("qualidade", "");
+        String perfil = call.getString("perfil", "");
+        if (perfil != null && !perfil.isEmpty() && !LivesNativas.perfilValido(perfil)) {
+            call.reject("conta inválida");
+            return;
+        }
         if (lugar == null || lugar < 0 || lugar > 3 || !("twitch".equals(plataforma) || "kick".equals(plataforma)) || !canal.matches("^[A-Za-z0-9_-]{1,40}$")) {
             call.reject("lugar, plataforma ou canal inválido");
             return;
         }
         getActivity().runOnUiThread(() -> {
             try {
-                LivesNativas.get().abrir(getActivity(), lugar, plataforma, canal, qualidade);
+                LivesNativas.get().abrir(getActivity(), lugar, plataforma, canal, qualidade, perfil);
                 call.resolve();
             } catch (RuntimeException erro) {
                 call.reject("não abriu a live (" + erro.getClass().getSimpleName() + ")");
@@ -648,7 +670,17 @@ public class PokeHubPlugin extends Plugin {
     public void livesEntrar(PluginCall call) {
         Intent i = new Intent(getContext(), LiveLoginActivity.class);
         i.putExtra("plataforma", "twitch".equals(call.getString("plataforma")) ? "twitch" : "kick");
+        String perfil = call.getString("perfil", "");
+        if (LivesNativas.perfilValido(perfil)) i.putExtra("perfil", perfil);
         startActivityForResult(call, i, "aoEntrarNaLive");
+    }
+
+    // Este celular separa o login por conta? (perfis da WebView; Android System WebView recente)
+    @PluginMethod
+    public void livesPerfis(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("suportado", LivesNativas.perfisSuportados());
+        call.resolve(r);
     }
 
     @ActivityCallback

@@ -4,10 +4,23 @@
 // condição FICA ativa (e continua ativa pelo tempo de espera, para não avisar de quedas de segundos),
 // uma vez só, e só arma de novo quando ela sai (ou quando `rearmar` diz que saiu de vez).
 
+import { normalizarDropsDesligados } from './drops-raros.js';
+import { REGRAS_VERSAO, normalizarCampos } from './regras.js';
 import { MINUTOS_SEM_ABATE } from './painel-extras.js';
+import { avisoDeVerificacao } from './avisos-eventos.js';
+import { condicoesDoTeto } from './teto.js';
+
+// O que dizer quando a conta sai do ar por regra do jogo (o limite de 4 conta PC e celular juntos na mesma rede).
+export function textoDaQueda(conta) {
+  if (conta.status === 'aberta-em-outro-lugar') return 'A conta foi aberta em outro lugar (navegador, outro PC ou o app do celular). Cada conta aceita uma conexão só: feche a outra antes de retomar aqui.';
+  if (conta.status === 'rede-cheia') return 'A rede já tem 4 contas conectadas. O limite do jogo vale para a rede inteira: o hub do PC e o app do celular na mesma internet somam. Desconecte uma antes.';
+  return conta.motivo || 'O hub está tentando reconectar.';
+}
 
 export const TIPOS_AVISO = [
   ['conta', 'Conta caiu, foi aberta em outro lugar, foi bloqueada ou está online sem abates há 10 min'],
+  ['captcha', 'O jogo pediu verificação de humano (as ações da conta ficam suspensas até você confirmar no jogo)'],
+  ['teto', 'Depot quase cheio (a captura para quando encher) ou Coleção cheia'],
   ['vpn', 'VPN ou proxy ligado (o jogo bloqueia): lembrete para desligar'],
   ['lives', 'Lugar de live sem live oficial livre, ou Twitch/Kick desconectada'],
   ['estoque', 'Poções ou pokébolas acabando (menos de 30 min, sem reabastecer ligado), ou revives acabando'],
@@ -20,7 +33,7 @@ export const TIPOS_AVISO = [
   ['prey', 'Prey: cartela grátis do dia (às 18:00)'],
   ['passe', 'Passe de Batalha: lembrete do resgate do dia (às 20:00 e última chamada às 23:00) e resgates feitos pelo hub'],
   ['shiny', 'Shiny apareceu ou foi capturado'],
-  ['drop', 'Drop raro (fragmentos de chave, shiny, bicicleta e mega)'],
+  ['drop', 'Drop raro (os fragmentos e o osso das hunts, e os drops raros de boss: peças de TM, Mega, Mystic e Safari Ticket)'],
   ['desmaio', 'Seu pokémon desmaiou (no máximo um aviso a cada 10 min)'],
   ['melhorHunt', 'Hunt melhor que a de agora (10%+ de XP/h), ou liberada quando o treinador sobe de nível'],
   ['termos', 'Termos de Uso novos para aceitar no jogo, ou guild fora do corte da Guerra de Guilds'],
@@ -77,7 +90,16 @@ export function normalizarPrefs(p = {}) {
       modo: p.flutuante?.modo === 'faixa' ? 'faixa' : 'janela',
       x: Number.isFinite(p.flutuante?.x) ? Math.round(p.flutuante.x) : null,
       y: Number.isFinite(p.flutuante?.y) ? Math.round(p.flutuante.y) : null,
+      // Modo mini (janela): colunas de drop que aparecem (todas até você esconder) e se agrupa por área.
+      colunas: Object.fromEntries(['shiny', 'raros', 'capturas', 'xp'].map((k) => [k, p.flutuante?.colunas?.[k] !== false])),
+      porArea: p.flutuante?.porArea !== false,
     },
+    // Drops raros: os que NÃO avisam (ids). Todos avisam até você desmarcar.
+    dropsDesligados: normalizarDropsDesligados(p.dropsDesligados),
+    // Cartão da conta: o que aparece (pokémon em campo, nível, sessão, custos, Depot).
+    cartao: { campos: normalizarCampos(p.cartao?.campos) },
+    // Regras do jogo confirmadas na primeira abertura (a versão dos Termos que você leu).
+    regras: { aceitas: p.regras?.aceitas === REGRAS_VERSAO ? REGRAS_VERSAO : null },
     // Barra lateral com os nomes à vista (true) ou só os ícones (false; null = escolhe pelo tamanho da janela).
     lateralAberta: typeof p.lateralAberta === 'boolean' ? p.lateralAberta : null,
     // Visão geral das contas (cartões lado a lado) no lugar da telinha de uma conta só.
@@ -108,7 +130,7 @@ export function normalizarPrefs(p = {}) {
 
 // Situações da conta que não pedem aviso: online, tela do jogo aberta no hub (pausada), entrando.
 const STATUS_OK = new Set(['online', 'pausada']);
-const STATUS_NA_HORA = new Set(['aberta-em-outro-lugar', 'bloqueada']);
+const STATUS_NA_HORA = new Set(['aberta-em-outro-lugar', 'bloqueada', 'rede-cheia']);
 const NOMES_BONUS = { xp: 'XP', captura: 'Captura', shiny: 'Shiny' };
 const plataformaNome = (p) => (p === 'twitch' ? 'Twitch' : 'Kick');
 const MIN = 60_000;
@@ -129,8 +151,8 @@ export function condicoesDoHub({ contas = [], lives = [], livesLogado = {}, extr
     c.push({
       chave: `conta:${conta.nick}`, tipo: 'conta', ativo: ruim,
       esperarMs: STATUS_NA_HORA.has(conta.status) ? 0 : 3 * MIN,
-      titulo: `${conta.nick}: ${conta.status === 'aberta-em-outro-lugar' ? 'aberta em outro lugar' : conta.status === 'bloqueada' ? 'bloqueada pelo servidor' : 'fora do ar'}`,
-      texto: conta.motivo || 'O hub está tentando reconectar.',
+      titulo: `${conta.nick}: ${conta.status === 'aberta-em-outro-lugar' ? 'aberta em outro lugar' : conta.status === 'bloqueada' ? 'bloqueada pelo servidor' : conta.status === 'rede-cheia' ? 'limite de 4 contas na rede' : 'fora do ar'}`,
+      texto: textoDaQueda(conta),
       volta: { titulo: `${conta.nick} voltou a ficar online`, texto: 'A conexão leve está de pé de novo.' },
       alvo: 'hub',
     });
@@ -142,7 +164,11 @@ export function condicoesDoHub({ contas = [], lives = [], livesLogado = {}, extr
       volta: { titulo: `${conta.nick} voltou a caçar`, texto: 'Os abates voltaram a entrar.' },
       alvo: conta.nick,
     });
+    // Verificação de humano pedida pelo jogo: as ações ficam suspensas até você confirmar no jogo.
+    const v = avisoDeVerificacao(conta.nick, { celular: !!conta.celular });
+    c.push({ ...v, ativo: !!conta.captcha, esperarMs: 0, volta: { titulo: `${conta.nick}: verificação confirmada`, texto: 'As ações da conta voltaram ao normal.' } });
   }
+  c.push(...condicoesDoTeto(contas));
   lives.forEach((l, i) => {
     if (!l) return;
     const desligada = l.escolha?.canal === 'off';

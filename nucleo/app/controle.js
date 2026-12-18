@@ -15,7 +15,7 @@ import { VoltaAposDesmaio } from '../volta-hunt.js';
 import { AvisosDeEventos } from '../avisos-eventos.js';
 import { PREFS_PADRAO, TIPOS_AVISO, Vigia, condicoesDoHub, normalizarPrefs } from '../avisos.js';
 import { AbatesParados } from '../painel-extras.js';
-import { inventario } from '../conta-extras.js';
+import { custosDaSessao, inventario } from '../conta-extras.js';
 import { textoDoAvisoVpn } from '../vpn.js';
 import { relogiosDaConta } from '../relogios.js';
 import { precisaLerTermos, termosPendentes } from '../torre-guerra.js';
@@ -24,7 +24,11 @@ import { LivesDoApp } from './lives.js';
 import { ExtrasDoApp } from './extras.js';
 import { Telinhas } from './telinha.js';
 import { IconesDoApp } from './icones-app.js';
-import { infoVip } from '../automacoes.js';
+import { infoVip, pedidoParaCopiar, conferirMudanca, estadoAutomacoes, pacoteAutoSet } from '../automacoes.js';
+import { tetoDaConta } from '../teto.js';
+import { catalogoDeDropsRaros } from '../drops-raros.js';
+import { LER_ONLINE_A_CADA_MS, lerOnline, limparOnlineUnicos } from '../online.js';
+import { REGRAS, REGRAS_VERSAO, regrasAceitas } from '../regras.js';
 
 export const CHAVES = Object.freeze({
   reab: 'prefs/reabastecer.json',
@@ -33,10 +37,10 @@ export const CHAVES = Object.freeze({
 });
 
 // O que roda no celular: o farm das contas, as lives, o reabastecer e o essencial para avisos e Termos.
-export const RODADAS = Object.freeze(['Reabastecer', 'Volta à hunt', 'Avisos', 'Lives', 'Atividade', 'Leituras do jogo']);
+export const RODADAS = Object.freeze(['Reabastecer', 'Volta à hunt', 'Avisos', 'Lives', 'Atividade', 'Leituras do jogo', 'Online']);
 
 // Tipos de aviso do app (os de mercado, Passe, chocadeira e afins ficam no hub do PC).
-export const TIPOS_DO_APP = ['conta', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'evento', 'prey', 'termos', 'mensagem'];
+export const TIPOS_DO_APP = ['conta', 'captcha', 'teto', 'vpn', 'estoque', 'reabastecer', 'shiny', 'drop', 'desmaio', 'lives', 'evento', 'prey', 'termos', 'mensagem'];
 // Rodadas que mandam comando para o jogo: com Parar tudo ligado, nem tentam.
 const RODADAS_COM_ACAO = new Set(['Reabastecer', 'Volta à hunt']);
 export const ROTULOS_AVISO = Object.fromEntries(TIPOS_AVISO);
@@ -76,6 +80,9 @@ export class Controle extends Emissor {
     this.reabFalhas = new Map();
     this.reabAvisos = new Map();
     this.vpn = { ativa: false, avisadaEm: 0 };
+    this.online = null; // { online, versao, em } do /saude do jogo
+    this.onlineUnicos = null;
+    this.catalogoDrops = catalogoDeDropsRaros(null);
     this.avisadosDoJogo = new Set();
     this.timers = [];
     this.ligarEventos();
@@ -92,8 +99,14 @@ export class Controle extends Emissor {
     h.on('log', (t) => this.log(t));
     h.on('status', (e) => this.emit('status', e));
     h.on('token', (e) => this.emit('token', e));
+    // Verificação de humano: avisa na hora (sem esperar a rodada) e redesenha o cartão.
+    h.on('captcha', () => { this.rodada('Avisos', () => this.rodadaAvisos()); this.emit('mudou', {}); });
+    h.on('onlineUnicos', ({ dados }) => { const d = limparOnlineUnicos(dados, this.agora()) ?? dados; if (d) { this.onlineUnicos = d; this.emit('online', {}); } });
     h.on('welcome', ({ nick, mensagem }) => {
       this.caca.guardarWelcome(nick, mensagem);
+      // Drops raros: os ids das peças de TM e dos fragmentos de Mega vêm do welcome; os desligados, das preferências.
+      this.catalogoDrops = catalogoDeDropsRaros(mensagem);
+      this.eventos.mudarDrops(this.catalogoDrops, this.prefs.dropsDesligados);
       this.caca.dadosDoJogo().then(() => this.emit('icones', {})).catch((e) => this.log(`Onde caçar: não consegui baixar os dados do jogo (${e.message})`));
       this.emit('mudou', { nick });
     });
@@ -129,6 +142,7 @@ export class Controle extends Emissor {
     if (r) this.reab = { config: normalizarConfig(r.config ?? REAB_PADRAO), gasto: r.gasto ?? {}, historico: Array.isArray(r.historico) ? r.historico.slice(0, 50) : [] };
     const p = await lerJson(this.armazem, CHAVES.prefs, null);
     if (p) this.prefs = normalizarPrefs(p);
+    this.eventos.mudarDrops(this.catalogoDrops, this.prefs.dropsDesligados);
     this.vigia = new Vigia({ avisados: await lerJson(this.armazem, CHAVES.avisados, {}) });
     await this.lives.carregar();
     await this.extras.carregar();
@@ -142,14 +156,79 @@ export class Controle extends Emissor {
     try { await this.armazem.gravar(CHAVES.prefs, JSON.stringify(this.prefs)); } catch (e) { this.log(`Preferências: não gravou (${e.message})`); }
   }
 
-  async mudarPrefs({ avisosLigado, tipo, tipoLigado, voltaHunt } = {}) {
+  async mudarPrefs({ avisosLigado, tipo, tipoLigado, voltaHunt, drop, dropLigado, todosDrops, campo, campoLigado, regrasLidas } = {}) {
     const p = structuredClone(this.prefs);
     if (avisosLigado !== undefined) p.avisos.ligado = !!avisosLigado;
     if (tipo && Object.hasOwn(p.avisos.tipos, tipo)) p.avisos.tipos[tipo] = !!tipoLigado;
     if (voltaHunt !== undefined) p.voltaHunt = { ligado: !!voltaHunt };
+    // Drops raros: os que não avisam (todos avisam até você desmarcar).
+    if (drop != null && /^\d{1,9}$/.test(String(drop))) { if (dropLigado) delete p.dropsDesligados[drop]; else p.dropsDesligados[drop] = false; }
+    if (todosDrops !== undefined) p.dropsDesligados = todosDrops ? {} : Object.fromEntries(this.catalogoDrops.map((d) => [d.id, false]));
+    // Campos do cartão da conta.
+    if (campo && Object.hasOwn(p.cartao.campos, campo)) p.cartao.campos[campo] = !!campoLigado;
+    if (regrasLidas) p.regras = { aceitas: REGRAS_VERSAO };
     this.prefs = normalizarPrefs(p);
+    this.eventos.mudarDrops(this.catalogoDrops, this.prefs.dropsDesligados);
     await this.salvarPrefs();
     return this.prefs;
+  }
+
+  /** As regras do jogo (primeira abertura e ao adicionar conta). */
+  regras() { return { lista: REGRAS, versao: REGRAS_VERSAO, aceitas: regrasAceitas(this.prefs.regras?.aceitas) }; }
+
+  /** Drops raros: a lista do jogo e quais avisam. */
+  drops() { return this.catalogoDrops.map((d) => ({ ...d, nome: this.nomeDoItem(this.principal?.(), d.id) || d.nome, avisa: this.prefs.dropsDesligados?.[d.id] !== false })); }
+
+  // ---------- treinadores online (o número do canto da tela do jogo; /saude é público) ----------
+
+  async lerOnline() {
+    try {
+      const o = await lerOnline({ buscar: this.buscar, agora: this.agora() });
+      if (o) { this.online = o; this.emit('online', {}); }
+    } catch { /* sem rede */ }
+  }
+
+  /** Detalhes (pessoas únicas, recorde): o mesmo pedido da janela do jogo, por uma conta online, no máximo 1 por minuto. */
+  detalhesOnline() {
+    if (this.onlineUnicos && this.agora() - this.onlineUnicos.em < 60_000) return { ok: true, dados: this.onlineUnicos };
+    const s = [...this.hub.sessoes.values()].find((x) => x.status === 'online' && !x.captcha);
+    if (!s) return { ok: false, motivo: 'nenhuma conta online' };
+    const d = this.hub.comando(s.nick, { t: 'online.unicos' });
+    return d.ok ? { ok: true, pedido: true, dados: this.onlineUnicos } : d;
+  }
+
+  // ---------- aplicar em todas as contas (as automações do jogo de uma conta para as outras online) ----------
+
+  aplicarAutomacoesEmTodas(nick) {
+    const origem = this.hub.sessoes.get(nick)?.conta?.automation;
+    if (!origem) return { ok: false, motivo: 'a conta ainda não mandou o estado' };
+    const resultado = [];
+    for (const [outro, s] of this.hub.sessoes) {
+      if (outro === nick) continue;
+      if (s.status !== 'online' || !s.conta) { resultado.push({ nick: outro, ok: false, motivo: 'desconectada' }); continue; }
+      const atual = estadoAutomacoes(s.conta, this.extras.catalogoDeAutomacoes(outro));
+      const validos = { bolas: new Set(atual.bolas.map((b) => b.id)), revives: new Set(atual.revive.itens.map((i) => i.id)), pocoes: new Set(atual.pocao.itens.map((i) => i.id)) };
+      const c = conferirMudanca(pedidoParaCopiar(origem, { vipDestino: atual.vip.ativo, validos }), { vip: atual.vip.ativo, validos });
+      if (!c.ok) { resultado.push({ nick: outro, ok: false, motivo: c.motivo }); continue; }
+      const d = this.hub.comando(outro, pacoteAutoSet(s.conta.automation, c.patch));
+      resultado.push({ nick: outro, ok: d.ok, motivo: d.motivo, semBola: !atual.vip.ativo });
+    }
+    this.log(`Automações de ${nick} copiadas para: ${resultado.filter((r) => r.ok).map((r) => r.nick).join(', ') || 'nenhuma conta'}`);
+    return { ok: true, resultado };
+  }
+
+  /** Todas na conexão leve: retoma as contas pausadas (a aberta em outro lugar fica como está). */
+  todasNaConexaoLeve() {
+    const retomadas = [];
+    const puladas = [];
+    for (const [nick, s] of this.hub.sessoes) {
+      if (s.status === 'online' || s.status === 'conectando') continue;
+      if (s.status === 'aberta-em-outro-lugar' || s.captcha) { puladas.push({ nick, motivo: s.captcha ? 'verificação de humano pendente' : 'aberta em outro lugar' }); continue; }
+      if (!['pausada', 'parada'].includes(s.status)) continue;
+      if (this.retomar(nick)) retomadas.push(nick);
+    }
+    this.log(`Todas na conexão leve: ${retomadas.join(', ') || 'nenhuma precisava'}`);
+    return { retomadas, puladas };
   }
 
   // ---------- contas ----------
@@ -165,7 +244,9 @@ export class Controle extends Emissor {
       this.setInterval(() => this.rodada('Leituras do jogo', () => this.rodadaLeiturasDoJogo()), 60_000),
       this.setInterval(() => this.rodada('Lives', async () => { await this.lives.rodada(); await this.lives.salvarPontos(); }), 60_000),
       this.setInterval(() => this.rodada('Atividade', () => this.extras.salvar()), 30_000),
+      this.setInterval(() => this.rodada('Online', () => this.lerOnline()), LER_ONLINE_A_CADA_MS),
     );
+    this.rodada('Online', () => this.lerOnline());
   }
 
   rodada(nome, f) {
@@ -254,6 +335,11 @@ export class Controle extends Emissor {
         telinha: this.telinhas.de(s.nick),
         capturas: { total: Number(s.metricas?.capturas) || 0, shinies: Number(s.metricas?.shinies) || 0, porH: horas >= 0.05 ? (Number(s.metricas?.capturas) || 0) / horas : null },
         avisosNovos: novos[s.nick] ?? 0,
+        // 2.1: verificação de humano, Depot/Coleção e a equipe em campo (com quem desmaiou).
+        captcha: r.captcha ?? null,
+        teto: r.teto ?? null,
+        equipe: r.equipe ?? [],
+        custos: (() => { try { const x = custosDaSessao({ metricas: s.metricas, catalogos: cat, horas }); return { custoH: x.custoH, lucroH: x.lucroH }; } catch { return null; } })(),
       };
     });
   }
@@ -482,7 +568,7 @@ export class Controle extends Emissor {
     for (const s of this.hub.sessoes.values()) {
       const cacando = s.status === 'online' && !!s.conta?.huntSlug && !s.conta?.noCentro;
       this.semAbates.set(s.nick, this.parados.ver(s.nick, { cacando, abates: s.metricas?.abates, agora }));
-      contas.push({ nick: s.nick, status: s.status, motivo: s.motivo, semAbatesMin: this.semAbates.get(s.nick) ?? 0 });
+      contas.push({ nick: s.nick, status: s.status, motivo: s.motivo, semAbatesMin: this.semAbates.get(s.nick) ?? 0, captcha: s.captcha ?? null, teto: tetoDaConta(s.conta), celular: true });
       const cat = this.caca.catalogos(s.nick);
       const horas = s.msOnline(agora) / 3_600_000;
       let estoque = null;
@@ -501,7 +587,15 @@ export class Controle extends Emissor {
       const proj = this.reabLigadoPara(s.nick) ? projecaoDoDia({ config: this.reab.config, metricas: s.metricas, horas, catalogos: cat, gastoHoje: this.gastoHoje(s.nick) }) : null;
       extras[s.nick] = { estoque: s.conta ? estoque : null, projecaoReab: proj ? { ...proj, dia: diaDe(agora) } : null, relogios: s.conta ? this.relogios(s, agora) : [] };
     }
-    return condicoesDoHub({ contas, extras, agora });
+    // Lives paradas (2.1): aberta há 15 min sem ganhar ponto.
+    const lives = this.lives.resumo();
+    const paradas = lives.ligado ? lives.lugares.map((l, i) => ({
+      chave: `live-parada:${i}`, tipo: 'lives', ativo: !!l.tocando && l.parada, esperarMs: 0,
+      titulo: `Live parada: ${l.plataforma === 'twitch' ? 'Twitch' : 'Kick'} ${l.tocando ?? ''}`,
+      texto: `Há ${l.paradaMin} min sem ganhar ponto. Confira se você entrou na ${l.plataforma === 'twitch' ? 'Twitch' : 'Kick'} em Lives; o app recarrega a live na próxima troca.`,
+      volta: { titulo: `Live voltou a contar: ${l.tocando ?? ''}`, texto: 'Os pontos voltaram a entrar.' },
+    })) : [];
+    return condicoesDoHub({ contas, extras, agora }).concat(paradas);
   }
 
   async rodadaAvisos() {
@@ -531,6 +625,8 @@ export class Controle extends Emissor {
       reabastecer: { config: this.reab.config },
       avisos: this.prefs.avisos,
       voltaHunt: this.prefs.voltaHunt,
+      dropsDesligados: this.prefs.dropsDesligados,
+      cartao: this.prefs.cartao,
     }, null, 1);
   }
 

@@ -15,6 +15,7 @@
     <img class="marca" src="emblema.svg" alt="" width="32" height="26">
     <h1>PokeHubIdle</h1>
     <p id="resumo-topo">Carregando…</p>
+    <button id="online-topo" type="button" class="online-topo" title="Treinadores online no jogo agora" hidden></button>
     <button id="parar-tudo" type="button" class="parar">Parar tudo</button>
   </header>
   <div id="faixa-parado" class="faixa-parado" role="alert" hidden>
@@ -29,12 +30,16 @@
       <div class="titulo-secao">
         <h2 id="t-contas">Contas</h2>
         <span id="contagem" class="discreto"></span>
+        <button id="online-contas" type="button" class="online-contas" hidden></button>
       </div>
       <dl id="contas-visor" class="visor" aria-label="Resumo das contas" hidden></dl>
       <ul id="contas-atencao" class="alertas" aria-label="Precisa de você"></ul>
       <ul id="contas" class="contas"></ul>
       <p id="sem-contas" class="vazio" hidden><img src="logo.svg" alt="" width="104" height="88">Nenhuma conta ainda. Feche o hub do PC antes de entrar: cada conta aceita uma conexão só.</p>
-      <button id="adicionar" type="button" class="principal">Adicionar conta</button>
+      <div class="botoes contas-acoes">
+        <button id="adicionar" type="button" class="principal">Adicionar conta</button>
+        <button id="todas-leves" type="button" hidden>Todas na conexão leve</button>
+      </div>
 
       <details id="bloco-atividade">
         <summary>Atividade <span id="atividade-novos" class="selo" hidden></span></summary>
@@ -88,7 +93,15 @@
       </div>
       <p id="lives-fundo" class="dica" hidden></p>
       <p id="lives-resgate" class="discreto" hidden></p>
+      <p id="lives-contando" class="lives-contando" hidden></p>
       <ul id="lives-lugares" class="regras"></ul>
+      <details id="bloco-lives-contas">
+        <summary>Lives nas outras contas <small class="resumo-secao" id="lives-contas-resumo"></small></summary>
+        <p class="discreto">No celular são 4 lives no total. Ligue numa conta, entre na Twitch e na Kick dela (login separado) e escolha, em cada lugar acima, de qual conta é a live. Um canal nunca fica em duas contas suas ao mesmo tempo, a não ser que você libere.</p>
+        <p id="lives-perfis" class="dica" hidden></p>
+        <ul id="lives-contas" class="regras"></ul>
+        <label class="linha alternar"><input type="checkbox" id="lives-mesmo-canal"> Deixar duas contas minhas no mesmo canal</label>
+      </details>
       <details id="bloco-pontos">
         <summary>Pontos por dia</summary>
         <div class="campos dois">
@@ -110,7 +123,7 @@
     <section id="aba-ajustes" class="aba" aria-labelledby="t-ajustes" hidden>
       <h2 id="t-ajustes" class="oculto">Ajustes</h2>
       <details id="bloco-reab" open>
-        <summary>Reabastecer</summary>
+        <summary>Reabastecer <small class="resumo-secao" data-resumo="reab"></small></summary>
         <p class="discreto">Compra com ouro quando o estoque passa do limite. Regras e limites valem para todas as contas; cada conta liga o seu. Diamantes e gemas nunca são gastos.</p>
         <label class="linha">Conta <select id="reab-conta"></select></label>
         <label class="linha alternar"><input type="checkbox" id="reab-ligado"> Ligado nesta conta</label>
@@ -128,6 +141,8 @@
       </details>
 
 
+      <details id="bloco-aparencia">
+      <summary>Aparência <small class="resumo-secao" data-resumo="aparencia"></small></summary>
       <label class="linha">Idioma
         <select id="idioma" translate="no"><option value="pt">Português</option><option value="en">English</option><option value="es">Español</option></select>
       </label>
@@ -144,9 +159,23 @@
           <button type="button" class="tema-op" role="radio" data-tema="pokebola" aria-checked="false">Pokébola<span class="tema-cores tc-pokebola" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
         </div>
       </fieldset>
+      </details>
+
+      <details id="bloco-cartao">
+        <summary>Cartão da conta <small class="resumo-secao" data-resumo="cartao"></small></summary>
+        <p class="discreto">O que aparece no cartão de cada conta.</p>
+        <ul id="cartao-campos" class="opcoes"></ul>
+      </details>
+
+      <details id="bloco-drops">
+        <summary>Drops raros <small class="resumo-secao" data-resumo="drops"></small></summary>
+        <p class="discreto">A lista é a do jogo. Desmarque os que você não quer como aviso (o tipo "Drop raro" em Avisos precisa estar ligado).</p>
+        <ul id="drops-lista" class="opcoes"></ul>
+        <div class="botoes"><button id="drops-todos" type="button" class="pequeno">Marcar todos</button><button id="drops-nenhum" type="button" class="pequeno">Desmarcar todos</button></div>
+      </details>
 
       <details id="bloco-medicao">
-        <summary>Medição (bateria e dados)</summary>
+        <summary>Medição (bateria e dados) <small class="resumo-secao" data-resumo="medicao"></small></summary>
         <p class="discreto">Para o teste da noite: aperte Começar, apague a tela e deixe o celular fora da tomada. De manhã, abra aqui e veja os números. A bateria só conta o tempo fora da tomada.</p>
         <dl id="medicao-numeros" class="numeros"></dl>
         <p id="medicao-detalhe" class="discreto"></p>
@@ -157,14 +186,14 @@
       </details>
 
       <details id="bloco-avisos">
-        <summary>Avisos</summary>
+        <summary>Avisos <small class="resumo-secao" data-resumo="avisos"></small></summary>
         <label class="linha alternar"><input type="checkbox" id="avisos-ligado"> Avisar no celular</label>
         <ul id="avisos-tipos" class="opcoes"></ul>
         <label class="linha alternar"><input type="checkbox" id="volta-hunt"> Depois do nocaute, curar e voltar à hunt sozinho</label>
       </details>
 
       <details id="bloco-tela" open>
-        <summary>Tela apagada</summary>
+        <summary>Tela apagada <small class="resumo-secao" data-resumo="tela"></small></summary>
         <p class="discreto">Para o Android não fechar o app com a tela apagada:</p>
         <ul id="ajustes" class="ajustes"></ul>
         <p id="vpn-estado" class="discreto"></p>
@@ -203,13 +232,20 @@
       </details>
 
       <details id="bloco-versao">
-        <summary>Versão e novidades</summary>
+        <summary>Versão e novidades <small class="resumo-secao" data-resumo="versao"></small></summary>
         <div id="versao-estado" class="dica-linha"></div>
         <div class="botoes">
+          <button id="versao-baixar" type="button" class="principal" hidden>Baixar o APK</button>
           <button id="versao-conferir" type="button">Conferir versão nova</button>
           <button id="versao-pagina" type="button">Página de versões</button>
         </div>
         <ul id="novidades-lista" class="novidades"></ul>
+      </details>
+
+      <details id="bloco-regras">
+        <summary>Regras do jogo <small class="resumo-secao" data-resumo="regras"></small></summary>
+        <ul id="regras-ajustes" class="regras-lista"></ul>
+        <button id="regras-ver" type="button">Ver a tela das regras</button>
       </details>
 
       <details id="bloco-relatorio">
@@ -258,6 +294,7 @@
       </label>
       <label class="linha alternar"><input type="checkbox" id="auto-pocao"> Poção automática</label>
       <label class="linha alternar"><input type="checkbox" id="auto-revive"> Revive automático</label>
+      <button id="auto-todas" type="button">Aplicar em todas as contas</button>
       <p id="auto-estado" class="discreto"></p>
       <button type="submit" value="fechar">Fechar</button>
     </form>
@@ -268,6 +305,40 @@
       <h2 id="novidades-titulo">Novidades</h2>
       <ul id="novidades-agora" class="novidades"></ul>
       <button type="submit" value="fechar" class="principal">Entendi</button>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-regras" aria-labelledby="regras-titulo">
+    <form method="dialog">
+      <h2 id="regras-titulo">Antes de começar: as regras do jogo</h2>
+      <p class="discreto">O PokeHubIdle usa as suas contas do PokeIdle do jeito que os Termos do jogo permitem. O resumo (vale sempre o que está nos Termos):</p>
+      <ul id="regras-lista" class="regras-lista"></ul>
+      <label class="linha alternar"><input type="checkbox" id="regras-li"> Li e entendi</label>
+      <button type="submit" value="ok" id="regras-ok" class="principal" disabled>Continuar</button>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-vinculo" aria-labelledby="vinculo-titulo">
+    <form method="dialog">
+      <h2 id="vinculo-titulo">Adicionar conta</h2>
+      <ul class="regras-lista">
+        <li><b>Grupo de Vínculo</b><span>As suas contas estão declaradas no Grupo de Vínculo do jogo (com o código do e-mail)?</span></li>
+        <li><b>Até 4 contas no total</b><span id="vinculo-total">Somando o celular e o PC.</span></li>
+      </ul>
+      <label class="linha alternar"><input type="checkbox" id="vinculo-sim"> Sim, as minhas contas estão no Grupo de Vínculo</label>
+      <div class="botoes">
+        <button type="submit" value="cancelar">Cancelar</button>
+        <button type="submit" value="ok" id="vinculo-ok" class="principal" disabled>Entrar com a conta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-online" aria-labelledby="online-titulo">
+    <form method="dialog">
+      <h2 id="online-titulo">Treinadores online</h2>
+      <dl id="online-numeros" class="visor mini"></dl>
+      <p class="discreto">Os números da janela "Treinadores online" do jogo. Para os detalhes, uma conta sua online faz o mesmo pedido da tela do jogo, no máximo uma vez por minuto.</p>
+      <button type="submit" value="fechar">Fechar</button>
     </form>
   </dialog>
 

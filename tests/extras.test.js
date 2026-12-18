@@ -61,7 +61,7 @@ test('Preferências novas: Discord, venda, leveza e relatório com valores segur
   assert.equal(p.avisos.discord.tipos.shiny, false);
   assert.equal(p.avisos.discord.tipos.venda, true, 'padrão');
   assert.deepEqual(p.leveza, { fps: 30, recarregarLivesH: 4 });
-  assert.deepEqual(p.flutuante, { aberto: true, modo: 'faixa', x: 10, y: null });
+  assert.deepEqual(p.flutuante, { aberto: true, modo: 'faixa', x: 10, y: null, colunas: { shiny: true, raros: true, capturas: true, xp: true }, porArea: true });
   assert.equal(p.lateralAberta, false);
   const q = normalizarPrefs({ avisos: { vendaMoeda: 'x' }, leveza: { fps: 7, recarregarLivesH: 3 } });
   assert.equal(q.avisos.vendaMoeda, 'ambas');

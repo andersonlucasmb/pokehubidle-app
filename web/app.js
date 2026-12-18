@@ -216,7 +216,15 @@ function cartaoDaConta(c) {
   for (const x of c.relogios?.slice(0, 3) ?? []) chips.push(chip(x.pronto || x.livre ? 'pronto' : null, ...textoDoRelogio(x)));
   if (c.reabLigado) chips.push(chip('discreto', 'reabastecer ligado'));
   if (c.semAbatesMin >= 10) chips.push(chip('alerta', `sem abates há ${c.semAbatesMin} min`));
-  return el('li', { 'data-nick': c.nick, class: 'cartao' },
+  // Campos do cartão escolhidos em Ajustes > Cartão da conta (todos ligados até você desligar algum).
+  const campo = { emCampo: true, nivel: true, sessao: true, custos: true, depot: true, ...(ctl.prefs.cartao?.campos ?? {}) };
+  const t = c.teto;
+  const depot = campo.depot && t ? el('p', { class: `depot${t.nivelDepot ? ` ${t.nivelDepot}` : ''}` }, 'Depot', ' ', el('b', { texto: inteiro(t.depot) }), ` / ${inteiro(t.maxDepot)}`, ' · ', t.nivelColecao === 'cheio' ? el('b', { texto: 'Coleção cheia' }) : `Coleção ${inteiro(t.colecao)}`) : null;
+  const equipe = campo.emCampo && c.equipe?.length ? el('div', { class: 'equipe', 'aria-label': 'Pokémon em campo' }, ...c.equipe.map((pk) => el('span', { class: `equipe-pk${pk.desmaiado ? ' desmaiado' : ''}${pk.ativo ? ' ativo' : ''}`, title: `${pk.nome ?? ''}${pk.nivel != null ? ` nv ${pk.nivel}` : ''}${pk.desmaiado ? ' (desmaiado)' : ''}` }, icPk(pk.nome, 28), pk.desmaiado ? el('i', { 'aria-hidden': 'true', texto: '✕' }) : null))) : null;
+  const custos = campo.custos && c.custos?.custoH != null ? el('p', { class: 'discreto custos-linha' }, `custo ${curto(c.custos.custoH)}/h`, ' · ', `lucro ${curto(c.custos.lucroH ?? 0)}/h`) : null;
+  // Verificação de humano: as ações da conta param até você confirmar no jogo (o app nunca responde por você).
+  const captcha = c.captcha ? el('div', { class: 'captcha', role: 'alert' }, el('p', {}, el('b', { texto: 'O jogo pediu verificação de humano.' }), ' ', 'Abra o jogo e confirme que é você; até lá o app não manda nada por esta conta.'), botao('Ver o jogo', () => verJogo(c.nick), { class: 'ambar', disabled: !!noJogo })) : null;
+  return el('li', { 'data-nick': c.nick, class: `cartao${c.captcha ? ' com-captcha' : ''}` },
     el('div', { class: 'conta-painel' },
     el('div', { class: 'conta-topo' },
       el('i', { class: `ponto ${classeDoStatus(c.status)}`, 'aria-hidden': 'true' }),
@@ -225,25 +233,29 @@ function cartaoDaConta(c) {
       c.nick === principal() ? el('span', { class: 'selo discreto-selo', texto: 'principal' }) : null,
       c.avisosNovos ? el('button', { type: 'button', class: 'conta-avisos', title: 'Ver os avisos desta conta', onclick: () => verAvisosDaConta(c.nick) }, `${c.avisosNovos} aviso${c.avisosNovos === 1 ? '' : 's'}`) : null,
       el('span', { class: `conta-status ${classeDoStatus(c.status)}` }, status)),
+    captcha,
     el('div', { class: 'mini-cards' },
-      miniCard('Treinador', nivelLinha(c.nivel), barrinha(c.nivelPct)),
-      miniCard(c.ativo?.nome ?? 'Pokémon', nivelLinha(c.ativo?.nivel), barrinha(c.ativo?.pct)),
+      campo.nivel ? miniCard('Treinador', nivelLinha(c.nivel), barrinha(c.nivelPct)) : null,
+      campo.emCampo || campo.nivel ? miniCard(c.ativo?.nome ?? 'Pokémon', campo.nivel ? nivelLinha(c.ativo?.nivel) : null, campo.nivel ? barrinha(c.ativo?.pct) : null) : null,
       el('div', { class: 'mini-card moedas' },
         el('span', { class: 'moeda ouro' }, el('b', { texto: curto(c.ouro) }), r?.ouroH ? el('small', { class: 'ganho', texto: `+${curto(r.ouroH)}` }) : null),
         el('span', { class: 'moeda' }, el('small', { texto: 'gemas ' }), el('b', { texto: inteiro(c.gemas ?? 0) })),
         el('span', { class: 'moeda' }, el('small', { texto: 'diamantes ' }), el('b', { texto: inteiro(c.diamantes ?? 0) })))),
+    equipe,
+    depot,
+    custos,
     telinhaDaConta(c),
     el('div', { class: 'botoes conta-botoes' },
       botao('Ver o jogo', () => verJogo(c.nick), { disabled: !!noJogo || SEM_RETOMAR.includes(c.status) }),
       ligada ? botao('Pausar', () => pausar(c.nick)) : botao('Conectar', () => retomar(c.nick), { disabled: SEM_RETOMAR.includes(c.status) || noJogo === c.nick }),
       botao('Onde caçar?', () => ondeCacarDaConta(c.nick), { class: 'ambar', disabled: c.status !== 'online' }),
       botao('Automações', () => abrirDetalhes(c.nick, 'automacoes'), { class: 'largo' }))),
-    e?.temEstoque || c.msOnline ? el('div', { class: 'stats' },
+    campo.sessao && (e?.temEstoque || c.msOnline) ? el('div', { class: 'stats' },
       e?.temEstoque ? el('div', { class: `stat ${pouco(e.pocoes) ?? ''}`.trim() }, el('span', { class: 'mini-rotulo' }, e.pocaoNome ? fixo(e.pocaoNome) : 'Poções'), el('b', { texto: inteiro(e.pocoes?.qtd) }), el('small', { texto: duraTexto(e.pocoes) ?? '' })) : null,
       e?.temEstoque ? el('div', { class: `stat ${pouco(e.bolas) ?? ''}`.trim() }, el('span', { class: 'mini-rotulo' }, e.bolaNome ? fixo(e.bolaNome) : 'Bolas'), el('b', { texto: inteiro(e.bolas?.qtd) }), el('small', { texto: duraTexto(e.bolas) ?? '' })) : null,
       c.capturas?.total ? el('div', { class: 'stat' }, el('span', { class: 'mini-rotulo', texto: 'Capturas' }), el('b', { texto: inteiro(c.capturas.total) }), el('small', {}, ...comPontos([c.capturas.porH != null ? `${curto(c.capturas.porH)}/h` : null, c.capturas.shinies ? `${c.capturas.shinies} shiny` : null]))) : null,
       el('div', { class: 'stat' }, el('span', { class: 'mini-rotulo', texto: 'Online' }), el('b', { texto: c.status === 'online' ? duracao(c.msOnline) : '—' }), el('small', { texto: c.quedas ? `${c.quedas} queda${c.quedas === 1 ? '' : 's'}` : 'nesta abertura' }))) : null,
-    r ? el('div', { class: 'numeros-h' },
+    campo.sessao && r ? el('div', { class: 'numeros-h' },
       ...[['XP do treinador', r.xpTreinadorH], ['XP do pokémon', r.xpPokemonH], ['Ouro', r.ouroH], ['Abates', r.abatesH]].map(([rot, v]) =>
         el('div', {}, el('span', { class: 'mini-rotulo', texto: rot }), el('b', { texto: v != null ? inteiro(Math.round(v)) : '—' }), el('small', { texto: 'por hora' })))) : null,
     chips.length ? el('p', { class: 'chips' }, ...chips) : null,
@@ -275,6 +287,8 @@ function desenharContas() {
   $('contagem').textContent = `${cartoes.length} de ${LIMITE}`;
   $('sem-contas').hidden = cartoes.length > 0;
   $('adicionar').disabled = cartoes.length >= LIMITE;
+  $('todas-leves').hidden = !cartoes.some((c) => ['pausada', 'parada'].includes(c.status) && noJogo !== c.nick);
+  desenharOnlineTopo();
   const online = cartoes.filter((c) => c.status === 'online').length;
   const ouroH = cartoes.reduce((s, c) => s + (c.ritmo?.ouroH ?? 0), 0);
   const alertas = cartoes.filter(precisaDeVoce);
@@ -299,7 +313,15 @@ async function atualizarServico() {
   const contas = ctl.cartoes();
   const ligadas = contas.filter((c) => LIGADAS.has(c.status));
   const online = contas.filter((c) => c.status === 'online').length;
-  const texto = ligadas.length || noJogo ? tr(`${online} de ${contas.length} conta${contas.length === 1 ? '' : 's'} online`) : null;
+  let texto = ligadas.length || noJogo ? tr(`${online} de ${contas.length} conta${contas.length === 1 ? '' : 's'} online`) : null;
+  // 2.1: as lives na notificação fixa: "Lives 3/4 contando" e uma linha por live (parada há 15 min ou mais).
+  const lv = ctl.lives.resumo();
+  if (texto && lv.ligado && lv.abertas) {
+    texto += ` · ${tr('Lives')} ${lv.contando}/${lv.abertas} ${tr('contando')}`;
+    for (const l of lv.lugares.filter((x) => x.tocando)) {
+      texto += `\n${l.plataforma === 'twitch' ? 'Twitch' : 'Kick'} ${l.tocando}${l.dono ? ` (${l.dono})` : ''}: ${l.parada ? tr(`parada há ${l.paradaMin} min`) : l.porH != null ? `${inteiro(l.porH)} ${tr('pontos/h')}` : tr('contando')}`;
+    }
+  }
   if (texto === textoDoServico) return;
   textoDoServico = texto;
   try { await android.servico(!!texto, texto ?? ''); } catch (erro) { anotar(`Serviço em primeiro plano: ${erro.message}`); }
@@ -331,6 +353,16 @@ async function remover(nick) {
   anotar(`${nick}: removida do app`);
   desenharContas();
   await atualizarServico();
+}
+
+// Adicionar conta (2.1): antes do login, confirma o Grupo de Vínculo e o total de 4 contas (celular e PC somados).
+function pedirAdicionar() {
+  const d = $('dialogo-vinculo');
+  $('vinculo-sim').checked = false;
+  $('vinculo-ok').disabled = true;
+  $('vinculo-total').textContent = tr(`Somando o celular e o PC. No app agora: ${ctl?.hub.sessoes.size ?? 0} de 4.`);
+  d.returnValue = '';
+  d.showModal();
 }
 
 async function adicionar() {
@@ -439,7 +471,11 @@ function desenharLives() {
   desenharPontos();
   $('lives-ligado').checked = r.ligado;
   $('lives-bau').checked = r.pegarBau;
+  desenharLivesDasContas(r);
+  $('lives-contando').hidden = !r.ligado || !r.abertas;
+  $('lives-contando').replaceChildren(el('b', { texto: `Lives ${r.contando}/${r.abertas} contando` }), r.contando < r.abertas ? el('span', { class: 'discreto' }, ' · ', 'parada há 15 min ou mais não conta') : '');
   const nomes = { twitch: 'Twitch', kick: 'Kick' };
+  const contasLigadas = r.perfis ? r.contas.filter((x) => x.ligada) : [];
   $('lives-lugares').replaceChildren(...r.lugares.map((l) => {
     const n = l.indice % 2 + 1;
     const opcoes = [['auto', 'Automático'], ['off', 'Desligado'], ...r.aoVivo[l.plataforma].map((o) => [o.canal, o.nome ? `${o.nome} (${o.canal})` : o.canal])];
@@ -454,10 +490,15 @@ function desenharLives() {
           : comPontos([l.saldo != null ? `saldo ${inteiro(l.saldo)}` : null, l.ganho ? `+${inteiro(l.ganho)} nesta abertura` : null, l.porH != null ? `${inteiro(l.porH)} pontos/h` : null, l.baus ? `${l.baus} baú${l.baus === 1 ? '' : 's'}` : null,
             l.meta?.falta != null ? (l.meta.falta === 0 ? 'meta batida' : `faltam ${curto(l.meta.falta)} para a meta`) : null])].flat();
     if (!situacao.length) situacao.push('sem live oficial livre agora');
-    const estrela = l.tocando ? botao(l.sub ? '★ sou sub' : '☆ sou sub?', async () => { await ctl.lives.marcarSub(l.plataforma, l.tocando, !l.sub); desenharLives(); }, { class: `pequeno sub${l.sub ? ' ligado' : ''}`, title: 'Canais em que você é inscrito vêm primeiro no Automático' }) : null;
-    return el('li', {},
+    const estrela = l.tocando ? botao(l.sub ? '★ sou sub' : '☆ sou sub?', async () => { await ctl.lives.marcarSub(l.plataforma, l.tocando, !l.sub, l.dono ?? ''); desenharLives(); }, { class: `pequeno sub${l.sub ? ' ligado' : ''}`, title: 'Canais em que você é inscrito vêm primeiro no Automático' }) : null;
+    // Conta da live (2.1): a principal ou outra com lives ligadas (cada uma com o próprio login).
+    const contaSel = contasLigadas.length ? el('select', { onchange: async (ev) => { await ctl.lives.mudar({ lugar: l.indice, dono: ev.target.value }); desenharLives(); } },
+      el('option', { value: '', texto: `${principal() ?? 'principal'} (principal)` }), ...contasLigadas.map((x) => el('option', { value: x.nick, texto: x.nick }))) : null;
+    if (contaSel) contaSel.value = l.dono ?? '';
+    return el('li', { class: l.parada ? 'parada' : null },
       el('div', { class: 'regra-topo' }, el('strong', { translate: 'no', texto: `${nomes[l.plataforma]} ${n}` }), el('span', { class: 'discreto' }, ...(l.tocando ? ['tocando', ' ', fixo(l.tocando)] : [])), estrela),
-      el('div', { class: 'regra-campos' }, el('label', {}, 'Live', sel), el('label', {}, 'Qualidade', qual)),
+      el('div', { class: 'regra-campos' }, contaSel ? el('label', {}, 'Conta', contaSel) : null, el('label', {}, 'Live', sel), el('label', {}, 'Qualidade', qual)),
+      l.parada ? el('p', { class: 'alerta-linha' }, `Parada há ${l.paradaMin} min: sem ponto novo.`, ' ', `Confira se entrou na ${nomes[l.plataforma]}${l.dono ? ` da conta ${l.dono}` : ''}.`) : null,
       el('p', { class: 'discreto' }, ...situacao),
       bonusDaLive(l),
     );
@@ -646,7 +687,7 @@ async function conferirVersao({ forcar = false } = {}) {
     if (haVersaoNova(VERSAO, versoes.ultima) && versoes.avisada !== versoes.ultima.versao) {
       versoes.avisada = versoes.ultima.versao;
       salvarVersoes();
-      ctl?.avisar({ tipo: 'conta', titulo: `Versão nova do PokeHubIdle: ${versoes.ultima.versao}`, texto: 'Baixe o APK na página de versões (Ajustes > Versão e novidades).' }, { forcar: true });
+      ctl?.avisar({ tipo: 'conta', titulo: `Versão nova do PokeHubIdle: ${versoes.ultima.versao}`, texto: 'Baixe o APK em Ajustes > Versão e novidades > Baixar o APK.' }, { forcar: true });
     }
   } catch (erro) {
     if (forcar) avisar(`Não deu para conferir a versão: ${erro.message}`, 6000);
@@ -663,7 +704,13 @@ function desenharVersao() {
     el('p', { class: nova ? 'destaque' : null }, ...(nova ? ['Versão nova:', ' ', el('b', { translate: 'no', texto: u.versao }), ' ', `(você está na ${VERSAO})`] : [`Você está na versão ${VERSAO}`, u ? ', a mais nova publicada.' : '.'])),
     ...(quando ? [el('p', { class: 'discreto' }, 'Conferido em', ' ', quando)] : []),
   );
-  $('versao-pagina').classList.toggle('principal', nova);
+  $('versao-pagina').classList.toggle('principal', nova && !u?.apk);
+  // 2.1: a última publicada sempre à vista e o APK dela para baixar direto.
+  if (u) $('versao-estado').append(el('p', { class: 'discreto' }, 'Última publicada:', ' ', el('b', { translate: 'no', texto: u.versao }), u.publicadaEm ? [' · ', new Date(u.publicadaEm).toLocaleDateString('pt-BR')] : ''));
+  $('versao-baixar').hidden = !(nova && u?.apk);
+  if (u?.apk) $('versao-baixar').textContent = `${tr('Baixar o APK')} ${u.versao}${u.apkMB ? ` (${u.apkMB} MB)` : ''}`;
+  const sv = document.querySelector('[data-resumo="versao"]');
+  if (sv) sv.textContent = nova ? `${VERSAO} → ${u.versao}` : VERSAO;
   $('novidades-lista').replaceChildren(...listaDeNovidades(NOVIDADES_APP.slice(0, 4)));
 }
 
@@ -896,7 +943,8 @@ function desenharReab() {
 function desenharRegras(e) {
   $('reab-regras').replaceChildren(...reabRegras.map((r, i) => el('li', {},
     el('div', { class: 'regra-topo' },
-      el('label', { class: 'linha alternar' }, el('input', { type: 'checkbox', checked: r.ligado, onchange: (ev) => { reabRegras[i].ligado = ev.target.checked; } }), fixo(r.nome), r.estoque != null && e?.online ? [' · ', `tem ${inteiro(r.estoque)}`] : null),
+      el('label', { class: 'linha alternar' }, el('input', { type: 'checkbox', checked: r.ligado, onchange: (ev) => { reabRegras[i].ligado = ev.target.checked; } }),
+        el('span', { class: 'regra-nome' }, fixo(r.nome), r.estoque != null && e?.online ? el('small', { class: 'regra-tem' }, `tem ${inteiro(r.estoque)}`) : null)),
       botao('Tirar', () => { reabRegras.splice(i, 1); desenharRegras(e); }, { class: 'discreto-btn' }),
     ),
     el('div', { class: 'regra-campos' },
@@ -1060,7 +1108,40 @@ function importar(ev) {
 
 function ligarTela() {
   for (const b of document.querySelectorAll('.abas button')) b.addEventListener('click', () => mostrarAba(b.dataset.aba));
-  $('adicionar').addEventListener('click', adicionar);
+  $('adicionar').addEventListener('click', pedirAdicionar);
+  $('vinculo-sim').addEventListener('change', (ev) => { $('vinculo-ok').disabled = !ev.target.checked; });
+  $('dialogo-vinculo').addEventListener('close', () => { if ($('dialogo-vinculo').returnValue === 'ok') adicionar(); });
+  $('regras-li').addEventListener('change', (ev) => { $('regras-ok').disabled = !ev.target.checked; });
+  $('dialogo-regras').addEventListener('cancel', (ev) => { if (!ctl?.regras().aceitas) ev.preventDefault(); });
+  $('dialogo-regras').addEventListener('close', async () => { if ($('dialogo-regras').returnValue === 'ok') { await ctl.mudarPrefs({ regrasLidas: true }); resumirAjustes(); } });
+  $('regras-ver').addEventListener('click', abrirRegras);
+  $('todas-leves').addEventListener('click', async () => {
+    await ligarServico();
+    const r = ctl.todasNaConexaoLeve();
+    avisar([r.retomadas.length ? `Na conexão leve: ${r.retomadas.join(', ')}` : 'Nenhuma conta precisava.', r.puladas.length ? `Ficaram de fora: ${r.puladas.map((x) => `${x.nick} (${x.motivo})`).join(', ')}` : ''].filter(Boolean).join(' '), 8000);
+    desenharContas();
+  });
+  $('online-contas').addEventListener('click', () => $('online-topo').click());
+  $('online-topo').addEventListener('click', () => {
+    desenharOnlineDetalhes();
+    $('dialogo-online').showModal();
+    const r = ctl.detalhesOnline();
+    if (!r.ok) avisar(`Sem detalhes agora: ${r.motivo}.`, 5000);
+  });
+  $('drops-todos').addEventListener('click', async () => { await ctl.mudarPrefs({ todosDrops: true }); desenharDrops(); resumirAjustes(); });
+  $('drops-nenhum').addEventListener('click', async () => { await ctl.mudarPrefs({ todosDrops: false }); desenharDrops(); resumirAjustes(); });
+  $('lives-mesmo-canal').addEventListener('change', async (ev) => { await ctl.lives.mudar({ permitirMesmoCanal: ev.target.checked }); desenharLives(); });
+  $('auto-todas').addEventListener('click', () => {
+    if (!contaAberta || !confirmar('Copiar estas automações para as outras contas online? Sem VIP, a bola automática vai desligada.')) return;
+    const r = ctl.aplicarAutomacoesEmTodas(contaAberta);
+    $('auto-estado').textContent = r.ok ? (r.resultado.map((x) => `${x.nick}: ${x.ok ? 'feito' : `não mudou (${x.motivo})`}`).join(' · ') || 'Não há outras contas.') : `Não copiou: ${r.motivo}.`;
+  });
+  $('versao-baixar').addEventListener('click', async () => {
+    const u = versoes.ultima;
+    if (!u?.apk) return;
+    try { await android.abrirPagina(u.apk); avisar('O download do APK abriu no navegador. Quando terminar, toque na notificação para instalar por cima (o login continua).', 9000); } catch (erro) { avisar(`Não abriu o download: ${erro.message}`, 6000); }
+  });
+  for (const id of ['bloco-cartao', 'bloco-drops', 'bloco-regras']) $(id).addEventListener('toggle', () => { if (!$(id).open || !ctl) return; if (id === 'bloco-cartao') desenharCartaoCampos(); if (id === 'bloco-drops') desenharDrops(); if (id === 'bloco-regras') desenharRegrasDoJogo(); });
   $('cacar-calcular').addEventListener('click', calcularCacar);
   for (const b of document.querySelectorAll('.segmentos button')) {
     b.addEventListener('click', () => {
@@ -1166,6 +1247,9 @@ async function iniciar() {
   });
   await ctl.carregar();
   desenharAtividade();
+  ctl.on('online', () => { desenharOnlineTopo(); if ($('dialogo-online').open) desenharOnlineDetalhes(); });
+  resumirAjustes();
+  if (!ctl.regras().aceitas) abrirRegras();
   await carregarVersoes();
   setTimeout(() => conferirVersao(), 20_000);
   setInterval(() => conferirVersao(), 3_600_000);
@@ -1185,6 +1269,8 @@ async function iniciar() {
   await conferirVpn();
   setInterval(() => { if (!document.hidden) desenharContas(); }, 5000);
   setInterval(conferirVpn, 5 * 60_000);
+  // A notificação fixa mostra as lives contando: confere a cada minuto, mesmo com o app minimizado.
+  setInterval(() => atualizarServico().catch(() => {}), 60_000);
   // Uma amostra a cada 5 min (com a tela apagada pode atrasar; a conta usa o tempo real entre elas).
   setInterval(anotarMedicao, 5 * 60_000);
   document.addEventListener('visibilitychange', () => {
@@ -1192,11 +1278,116 @@ async function iniciar() {
     anotarMedicao();
     desenharContas();
     if (abaAtual === 'lives') desenharLives();
-    if (abaAtual === 'ajustes') desenharAjustes();
+    if (abaAtual === 'ajustes') { desenharAjustes(); resumirAjustes(); }
+    conferirAcaoPendente();
     // Voltando para a tela: conta logo o que o lado nativo leu com o app minimizado.
     ctl.lives.rodada().then(() => ctl.lives.salvarPontos()).then(() => { if (abaAtual === 'lives') desenharLives(); }).catch(() => {});
   });
   if (ultimaVpn?.vpn) mostrarAba('ajustes');
+  conferirAcaoPendente();
 }
 
 iniciar().catch((erro) => avisar(`Erro ao abrir: ${erro.message}`));
+
+// ---------- lives nas outras contas (2.1) ----------
+function desenharLivesDasContas(r) {
+  const box = $('bloco-lives-contas');
+  box.hidden = !r.contas.length;
+  if (box.hidden) return;
+  const ligadas = r.contas.filter((x) => x.ligada).length;
+  $('lives-contas-resumo').textContent = `${ligadas} de ${r.contas.length}`;
+  $('lives-perfis').hidden = r.perfis !== false;
+  $('lives-perfis').textContent = tr('Este celular ainda não separa o login da Twitch e da Kick por conta (é preciso o Android System WebView atualizado, pela Play Store). Até lá, as lives ficam todas na principal.');
+  $('lives-mesmo-canal').checked = !!r.permitirMesmoCanal;
+  $('lives-contas').replaceChildren(...r.contas.map((x) => el('li', {},
+    el('div', { class: 'regra-topo' }, el('strong', { translate: 'no', texto: x.nick }),
+      el('label', { class: 'linha alternar lives-conta-chave' }, el('input', { type: 'checkbox', checked: x.ligada, onchange: async (ev) => {
+        if (ev.target.checked && !confirmar(`Ligar as lives em ${x.nick}? Ela entra com a Twitch e a Kick dela (login separado). No celular são 4 lives no total: escolha em cada lugar de qual conta é a live. Cada live gasta dados e bateria.`)) { ev.target.checked = false; return; }
+        await ctl.lives.mudar({ conta: x.nick, contaLigada: ev.target.checked });
+        desenharLives();
+      } }), x.ligada ? 'ligadas' : 'desligadas')),
+    x.ligada ? el('div', { class: 'botoes' },
+      botao('Entrar na Twitch', async () => { await ctl.lives.entrar('twitch', x.nick); anotar(`Twitch (${x.nick}): tela de entrar fechada`); }, { class: 'pequeno' }),
+      botao('Entrar na Kick', async () => {
+        if (!confirmar(`Essa Kick fica presa a ${x.nick} para sempre: o PokeIdle só deixa vincular uma conta da Kick uma vez. Use aqui a Kick que você vai vincular a ${x.nick} no jogo. Continuar?`)) return;
+        await ctl.lives.entrar('kick', x.nick);
+        anotar(`Kick (${x.nick}): tela de entrar fechada`);
+      }, { class: 'pequeno' })) : null,
+  )));
+}
+
+// ---------- treinadores online (2.1) ----------
+function desenharOnlineTopo() {
+  const o = ctl?.online;
+  for (const id of ['online-topo', 'online-contas']) {
+    $(id).hidden = o?.online == null;
+    if (o?.online != null) $(id).textContent = `${inteiro(o.online)} online`;
+  }
+}
+function desenharOnlineDetalhes() {
+  const d = ctl.onlineUnicos;
+  const quando = (t) => (t ? new Date(t).toLocaleDateString('pt-BR') : '');
+  const itens = [['Online agora', inteiro(ctl.online?.online)]];
+  if (d?.unicos != null) itens.push(['Pessoas diferentes', inteiro(d.unicos)]);
+  if (d?.paises != null) itens.push(['Países', inteiro(d.paises)]);
+  if (d?.recorde?.treinadores) itens.push([`Recorde (${quando(d.recorde.treinadores.em)})`, inteiro(d.recorde.treinadores.n)]);
+  if (d?.recorde?.unicos) itens.push([`Recorde de pessoas (${quando(d.recorde.unicos.em)})`, inteiro(d.recorde.unicos.n)]);
+  $('online-numeros').replaceChildren(...visor(itens, 'mini').childNodes);
+}
+
+// ---------- Ajustes 2.1: resumo de cada seção, cartão, drops e regras ----------
+const NOMES_TEMA = { auto: 'Automático', pokeidle: 'PokeIdle', 'pokeidle-escuro': 'PokeIdle escuro', atual: 'Clássico', campeonato: 'Campeonato', mistica: 'Mística', pokebola: 'Pokébola' };
+function resumirAjustes() {
+  if (!ctl) return;
+  const p = ctl.prefs;
+  const contar = (o) => Object.values(o ?? {}).filter(Boolean).length;
+  const drops = ctl.drops();
+  const reabContas = Array.isArray(ctl.reab.config.contas) ? ctl.reab.config.contas.length : 0;
+  const resumos = {
+    aparencia: `${NOMES_TEMA[globalThis.TEMA?.atual] ?? 'PokeIdle'} · ${({ pt: 'Português', en: 'English', es: 'Español' })[globalThis.I18N?.idioma ?? 'pt']}`,
+    cartao: `${contar(p.cartao?.campos)} de 5`,
+    drops: `${drops.filter((d) => d.avisa).length} de ${drops.length} avisam`,
+    reab: ctl.reab.config.ativo && reabContas ? `ligado em ${reabContas}` : 'desligado',
+    avisos: p.avisos.ligado ? `${TIPOS_DO_APP.filter((t) => p.avisos.tipos[t] !== false).length} de ${TIPOS_DO_APP.length}` : 'desligados',
+    versao: VERSAO,
+    regras: ctl.regras().aceitas ? 'confirmadas' : 'falta confirmar',
+    medicao: medidor?.ativa?.() ? 'medindo' : '',
+    tela: '',
+  };
+  for (const x of document.querySelectorAll('[data-resumo]')) x.textContent = resumos[x.dataset.resumo] ?? '';
+}
+function desenharCartaoCampos() {
+  const campos = ctl.prefs.cartao?.campos ?? {};
+  const nomes = [['emCampo', 'Pokémon em campo (com quem desmaiou)'], ['nivel', 'Nível do treinador e do pokémon'], ['sessao', 'Sessão (tempo online e ritmo por hora)'], ['custos', 'Custos e lucro por hora'], ['depot', 'Depot e Coleção']];
+  $('cartao-campos').replaceChildren(...nomes.map(([k, nome]) => el('li', {}, el('label', { class: 'linha alternar' },
+    el('input', { type: 'checkbox', checked: campos[k] !== false, onchange: async (ev) => { await ctl.mudarPrefs({ campo: k, campoLigado: ev.target.checked }); resumirAjustes(); desenharContas(); } }), nome))));
+}
+function desenharDrops() {
+  const lista = ctl.drops();
+  const grupos = [['hunt', 'Nas hunts'], ['boss', 'Boss e Torre']];
+  $('drops-lista').replaceChildren(...grupos.flatMap(([g, nome]) => {
+    const itens = lista.filter((d) => d.grupo === g);
+    return itens.length ? [el('li', { class: 'grupo-opcoes', texto: nome }), ...itens.map((d) => el('li', {}, el('label', { class: 'linha alternar' },
+      el('input', { type: 'checkbox', checked: d.avisa, onchange: async (ev) => { await ctl.mudarPrefs({ drop: d.id, dropLigado: ev.target.checked }); resumirAjustes(); } }), fixo(d.nome))))] : [];
+  }));
+}
+function desenharRegrasDoJogo() {
+  const r = ctl.regras();
+  const itens = () => r.lista.map((x) => el('li', {}, el('b', { texto: x.titulo }), el('span', { texto: x.texto })));
+  $('regras-ajustes').replaceChildren(...itens());
+  $('regras-lista').replaceChildren(...itens());
+}
+function abrirRegras() {
+  desenharRegrasDoJogo();
+  $('regras-li').checked = false;
+  $('regras-ok').disabled = true;
+  $('dialogo-regras').showModal();
+}
+
+// Aviso tocado com o app fechado (verificação de humano): abre o jogo daquela conta.
+async function conferirAcaoPendente() {
+  try {
+    const a = await android.acaoPendente?.();
+    if (a?.verJogo && ctl?.hub.sessoes.has(a.verJogo)) { mostrarAba('contas'); verJogo(a.verJogo); }
+  } catch { /* sem a ponte */ }
+}

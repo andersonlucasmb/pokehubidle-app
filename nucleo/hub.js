@@ -77,7 +77,7 @@ export class Hub extends Emissor {
     s.on('mercado', (e) => this.emit('mercado', e));
     s.on('mercadoHistorico', (e) => this.emit('mercadoHistorico', e));
     s.on('mercadoVitrine', (e) => this.emit('mercadoVitrine', e));
-    for (const ev of ['mercadoCotacao', 'convite', 'avisoJogo']) s.on(ev, (e) => this.emit(ev, e));
+    for (const ev of ['mercadoCotacao', 'convite', 'avisoJogo', 'captcha', 'onlineUnicos']) s.on(ev, (e) => this.emit(ev, e));
     this.sessoes.set(c.nick, s);
     return s;
   }
@@ -94,6 +94,9 @@ export class Hub extends Emissor {
   comando(nick, msg) {
     const s = this.sessoes.get(nick);
     if (!s) return { ok: false, motivo: 'conta desconhecida' };
+    // Verificação de humano pendente: o jogo suspendeu as ações da conta; nada sai até você confirmar no jogo.
+    // A consulta de Treinadores online é só leitura e continua.
+    if (s.captcha && msg?.t !== 'online.unicos') return { ok: false, motivo: 'verificação de humano pendente: confirme no jogo' };
     const d = this.guardiao.avaliar(nick, msg);
     if (!d.ok) return d;
     return s.enviar(msg) ? d : { ok: false, motivo: 'conta não está online' };

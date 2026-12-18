@@ -3,7 +3,7 @@
 // do hub do PC (lives-regras.js). Players de verdade, mudos, só da conta que você entrou na Twitch/Kick.
 // Começa desligado: no 4G, cada live gasta dados e bateria. Resgatar recompensas é sempre você.
 
-import { distribuirLives } from '../lives-regras.js';
+import { distribuirEntreContas, distribuirLives } from '../lives-regras.js';
 import { lerSaldo } from '../pontos.js';
 import { diaLocal, limparPorDia, resumoDoPeriodo, somarGanho } from '../pontos-dia.js';
 import { definirMeta, normalizarMetas, progressoDaMeta, resgateNoSaldo } from '../painel-extras.js';
@@ -22,18 +22,44 @@ export const LUGARES_PADRAO = Object.freeze([
 ]);
 export const ESPERA_KICK_MS = [30_000, 120_000];
 const LER_A_CADA_MS = 60_000;
+// 2.1: live aberta sem ganhar ponto há 15 min conta como parada (aviso e "Lives 3/4 contando").
+export const LIVE_PARADA_MS = 15 * 60_000;
+export const MAX_LIVES_CELULAR = 4;
+const NICK = /^[\w.-]{1,40}$/;
+const listaDeCanais = (v) => (Array.isArray(v) ? v.filter((c) => typeof c === 'string' && /^[\w.-]{1,40}$/.test(c)).slice(0, 50) : []);
 
 export function normalizarLives(c = {}) {
   const lista = Array.isArray(c.lugares) ? c.lugares : [];
+  // Lives em mais de uma conta (2.1): desligado em cada conta até você ligar; cada conta entra na Twitch/Kick dela.
+  const contas = Object.fromEntries(Object.entries(c.contas ?? {}).filter(([n, v]) => NICK.test(n) && v === true).slice(0, 3));
+  const prioridade = {};
+  for (const [dono, v] of Object.entries(c.prioridade ?? {})) {
+    if (dono !== '' && !NICK.test(dono)) continue;
+    prioridade[dono] = { twitch: listaDeCanais(v?.twitch), kick: listaDeCanais(v?.kick) };
+  }
   return {
     ligado: c.ligado === true,
     pegarBau: c.pegarBau !== false,
+    contas,
+    prioridade,
+    permitirMesmoCanal: c.permitirMesmoCanal === true,
     lugares: LUGARES_PADRAO.map((p, i) => {
       const e = lista[i] ?? {};
       const canal = typeof e.canal === 'string' && /^(auto|off|[A-Za-z0-9_-]{1,40})$/.test(e.canal) ? e.canal : p.canal;
-      return { plataforma: p.plataforma, canal, qualidade: QUALIDADES.includes(e.qualidade) ? e.qualidade : p.qualidade };
+      const dono = typeof e.dono === 'string' && NICK.test(e.dono) && contas[e.dono] ? e.dono : '';
+      return { plataforma: p.plataforma, canal, qualidade: QUALIDADES.includes(e.qualidade) ? e.qualidade : p.qualidade, dono };
     }),
   };
+}
+
+/** Chave dos pontos de um canal: a principal como sempre; outra conta tem saldo próprio, então vai com @conta. */
+export const chaveDoCanal = (plataforma, canal, dono = '') => `${plataforma}:${String(canal).toLowerCase()}${dono ? `@${dono}` : ''}`;
+
+/** Live parada: aberta há 15 min ou mais sem ganhar ponto (nem na abertura). */
+export function liveParada(e, agora) {
+  if (!e?.canal) return false;
+  const base = Math.max(e.abertoEm ?? 0, e.ganhouEm ?? 0);
+  return !!base && agora - base >= LIVE_PARADA_MS;
 }
 
 export class LivesDoApp {
@@ -49,8 +75,20 @@ export class LivesDoApp {
     this.ultimoResgate = null; // { plataforma, canal, pts, em }
     this.saldos = {}; // 'twitch:canal' -> [em, saldo] (a última leitura exata)
     this.subs = { twitch: [], kick: [] }; // canais em que você é inscrito: vêm primeiro no Automático
+    this.subsDasContas = {}; // nick -> { twitch, kick } (lives nas outras contas)
+    this.perfis = null; // o celular separa o login por conta? (lido do Android uma vez)
     this.mudouPontos = false;
   }
+
+  /** O celular sabe separar o login da Twitch/Kick por conta (perfis da WebView)? */
+  async perfisSuportados() {
+    if (this.perfis == null) {
+      try { this.perfis = !!(await this.p?.perfis?.())?.suportado; } catch { this.perfis = false; }
+    }
+    return this.perfis;
+  }
+
+  subsDe(dono = '') { return dono ? (this.subsDasContas[dono] ??= { twitch: [], kick: [] }) : this.subs; }
 
   get agora() { return this.ctl.agora(); }
   log(t) { this.ctl.log(t); }
@@ -72,7 +110,8 @@ export class LivesDoApp {
       this.ultimoResgate = u && ['twitch', 'kick'].includes(u.plataforma) && Number(u.pts) > 0 ? { plataforma: u.plataforma, canal: String(u.canal).slice(0, 40), pts: Number(u.pts), em: Number(u.em) || 0 } : null;
       const subs = (l) => (Array.isArray(l) ? l.filter((c) => typeof c === 'string' && /^[\w.-]{1,40}$/.test(c)).slice(-50) : []);
       this.subs = { twitch: subs(e.subs?.twitch), kick: subs(e.subs?.kick) };
-      this.saldos = Object.fromEntries(Object.entries(e.saldos ?? {}).filter(([k, v]) => /^(twitch|kick):[\w.-]{1,40}$/.test(k) && Array.isArray(v) && v.every(Number.isFinite)).slice(0, 40));
+      this.subsDasContas = Object.fromEntries(Object.entries(e.subsDasContas ?? {}).filter(([n]) => NICK.test(n)).slice(0, 3).map(([n, v]) => [n, { twitch: subs(v?.twitch), kick: subs(v?.kick) }]));
+      this.saldos = Object.fromEntries(Object.entries(e.saldos ?? {}).filter(([k, v]) => /^(twitch|kick):[\w.-]{1,40}(@[\w.-]{1,40})?$/.test(k) && Array.isArray(v) && v.every(Number.isFinite)).slice(0, 60));
     } catch { this.metas = {}; }
   }
 
@@ -82,7 +121,7 @@ export class LivesDoApp {
     try {
       this.porDia = limparPorDia(this.porDia, diaLocal(this.agora));
       await this.ctl.armazem.gravar(CHAVE_PONTOS, JSON.stringify(this.porDia));
-      await this.ctl.armazem.gravar(CHAVE_LIVES_EXTRAS, JSON.stringify({ metas: this.metas, ultimoResgate: this.ultimoResgate, saldos: this.saldos, subs: this.subs }));
+      await this.ctl.armazem.gravar(CHAVE_LIVES_EXTRAS, JSON.stringify({ metas: this.metas, ultimoResgate: this.ultimoResgate, saldos: this.saldos, subs: this.subs, subsDasContas: this.subsDasContas }));
     } catch (e) { this.mudouPontos = true; this.log(`Lives: não gravou os pontos (${e.message})`); }
   }
 
@@ -106,11 +145,12 @@ export class LivesDoApp {
   }
 
   /** Sou sub ★: liga ou desliga o canal na lista da plataforma (no Automático, os seus vêm primeiro). */
-  async marcarSub(plataforma, canal, sim) {
-    if (!this.subs[plataforma] || typeof canal !== 'string' || !/^[\w.-]{1,40}$/.test(canal)) return false;
-    const lista = this.subs[plataforma].filter((c) => c !== canal);
+  async marcarSub(plataforma, canal, sim, dono = '') {
+    const subs = this.subsDe(dono && NICK.test(dono) ? dono : '');
+    if (!subs[plataforma] || typeof canal !== 'string' || !/^[\w.-]{1,40}$/.test(canal)) return false;
+    const lista = subs[plataforma].filter((c) => c !== canal);
     if (sim) lista.push(canal);
-    this.subs[plataforma] = lista.slice(-50);
+    subs[plataforma] = lista.slice(-50);
     this.mudouPontos = true;
     await this.salvarPontos();
     await this.aplicar();
@@ -151,13 +191,28 @@ export class LivesDoApp {
     };
   }
 
-  async mudar({ ligado, pegarBau, lugar, canal, qualidade } = {}) {
+  async mudar({ ligado, pegarBau, lugar, canal, qualidade, dono, conta, contaLigada, prioridade, permitirMesmoCanal } = {}) {
     const c = structuredClone(this.config);
     if (ligado !== undefined) c.ligado = !!ligado;
     if (pegarBau !== undefined) c.pegarBau = !!pegarBau;
+    if (permitirMesmoCanal !== undefined) c.permitirMesmoCanal = !!permitirMesmoCanal;
+    // Liga ou desliga as lives numa outra conta (só contas que estão no app; nunca a principal).
+    if (typeof conta === 'string' && NICK.test(conta) && contaLigada !== undefined) {
+      const principal = this.ctl.principal?.() ?? null;
+      if (conta !== principal && this.ctl.hub.sessoes.has(conta)) {
+        if (contaLigada) c.contas[conta] = true; else delete c.contas[conta];
+        this.log(`Lives de ${conta}: ${contaLigada ? 'ligadas por você' : 'desligadas'}`);
+      }
+    }
+    // Ordem dos canais de uma conta ('' = a principal): { dono, plataforma, lista }.
+    if (prioridade && ['twitch', 'kick'].includes(prioridade.plataforma) && (prioridade.dono === '' || NICK.test(prioridade.dono ?? ''))) {
+      const atual = c.prioridade[prioridade.dono ?? ''] ?? { twitch: [], kick: [] };
+      c.prioridade[prioridade.dono ?? ''] = { ...atual, [prioridade.plataforma]: listaDeCanais(prioridade.lista) };
+    }
     if (Number.isInteger(lugar) && c.lugares[lugar]) {
       if (canal !== undefined) c.lugares[lugar].canal = canal;
       if (qualidade !== undefined) c.lugares[lugar].qualidade = qualidade;
+      if (dono !== undefined) c.lugares[lugar].dono = typeof dono === 'string' ? dono : '';
     }
     const antes = this.config;
     this.config = normalizarLives(c);
@@ -174,11 +229,19 @@ export class LivesDoApp {
     if (!this.p) return;
     const ao = this.aoVivo();
     const ligado = this.config.ligado && [...this.ctl.hub.sessoes.values()].some((s) => s.status === 'online');
-    const lugares = this.config.lugares.map((l, i) => ({ plataforma: l.plataforma, escolha: { canal: l.canal }, canal: this.estado[i].canal }));
-    const plano = ligado ? distribuirLives(lugares, ao, { subs: this.subs }) : lugares.map(() => ({ destino: null }));
+    // Dono de cada lugar: outra conta só com lives ligadas nela e com o celular separando o login por conta.
+    const separa = Object.keys(this.config.contas).length ? await this.perfisSuportados() : false;
+    const donoDe = (l) => (separa && l.dono && this.config.contas[l.dono] && this.ctl.hub.sessoes.has(l.dono) ? l.dono : '');
+    const lugares = this.config.lugares.map((l, i) => {
+      const dono = donoDe(l);
+      // Trocou de conta: a live do lugar fecha e abre de novo no login da conta nova.
+      return { plataforma: l.plataforma, escolha: { canal: l.canal }, canal: (this.estado[i].dono ?? '') === dono ? this.estado[i].canal : null, dono };
+    });
+    const plano = ligado ? this.plano(lugares, ao) : lugares.map(() => ({ destino: null }));
     const agora = this.agora;
     for (let i = 0; i < lugares.length; i++) {
       const e = this.estado[i];
+      if ((e.dono ?? '') !== lugares[i].dono && e.canal) { await this.p.fechar(i).catch(() => {}); e.canal = null; }
       let destino = plano[i].destino ?? null;
       // Kick no automático: espera sorteada antes de abrir, para as trocas não saírem todas juntas.
       if (destino && lugares[i].plataforma === 'kick' && lugares[i].escolha.canal === 'auto' && destino !== e.canal) {
@@ -193,18 +256,31 @@ export class LivesDoApp {
       if (destino === e.canal) continue;
       try {
         if (destino) {
-          await this.p.abrir(i, lugares[i].plataforma, destino, lugares[i].plataforma === 'twitch' ? QUALIDADE_TWITCH[this.config.lugares[i].qualidade] : this.config.lugares[i].qualidade);
-          this.log(`${lugares[i].plataforma === 'twitch' ? 'Twitch' : 'Kick'}: lugar ${i + 1} com ${destino}`);
+          await this.p.abrir(i, lugares[i].plataforma, destino, lugares[i].plataforma === 'twitch' ? QUALIDADE_TWITCH[this.config.lugares[i].qualidade] : this.config.lugares[i].qualidade, lugares[i].dono || null);
+          this.log(`${lugares[i].plataforma === 'twitch' ? 'Twitch' : 'Kick'}: lugar ${i + 1} com ${destino}${lugares[i].dono ? ` (conta ${lugares[i].dono})` : ''}`);
         } else {
           await this.p.fechar(i);
           if (e.canal) this.log(`${lugares[i].plataforma === 'twitch' ? 'Twitch' : 'Kick'}: lugar ${i + 1} fechado`);
         }
-        Object.assign(e, { canal: destino, saldo: null, ganhoCanal: 0, ultimaLeitura: 0, problema: null, abertoEm: agora });
+        Object.assign(e, { canal: destino, dono: lugares[i].dono, saldo: null, ganhoCanal: 0, ultimaLeitura: 0, problema: null, abertoEm: agora, ganhouEm: 0 });
       } catch (erro) {
         e.problema = erro.message;
         this.log(`Lives: lugar ${i + 1} (${erro.message})`);
       }
     }
+  }
+
+  // Sem outras contas: as regras de sempre (com a prioridade da principal). Com elas: o canal onde só uma conta é sub
+  // fica com ela, e um canal não vai para duas contas, a não ser que você libere.
+  plano(lugares, ao) {
+    const donos = [...new Set(lugares.map((l) => l.dono))];
+    const prioridadeDe = (d) => this.config.prioridade[d] ?? {};
+    if (donos.length === 1 && donos[0] === '') return distribuirLives(lugares, ao, { subs: this.subs, prioridade: prioridadeDe('') });
+    const ordem = ['', ...donos.filter((d) => d)];
+    const grupos = ordem.map((d) => ({ dono: d, lugares: lugares.filter((l) => l.dono === d), subs: this.subsDe(d), prioridade: prioridadeDe(d) }));
+    const r = distribuirEntreContas(grupos, ao, { permitirMesmoCanal: this.config.permitirMesmoCanal });
+    const fila = Object.fromEntries(grupos.map((g) => [g.dono, [...(r[g.dono] ?? [])]]));
+    return lugares.map((l) => fila[l.dono].shift() ?? { destino: null });
   }
 
   // A cada minuto: aplica a lista ao vivo e lê o saldo e o baú de cada lugar aberto.
@@ -241,18 +317,18 @@ export class LivesDoApp {
     if (!r || !e) return;
     e.logado = !!r.logado;
     const plat = this.config.lugares[i].plataforma;
-    const k = `${plat}:${String(e.canal).toLowerCase()}`;
+    const k = chaveDoCanal(plat, e.canal, e.dono ?? '');
     if (r.bau) { e.baus++; this.log(`Twitch ${e.canal}: baú coletado`); }
     const saldo = lerSaldo(r.saldo);
     if (saldo == null) { e.problema = r.logado ? 'saldo não encontrado no chat' : `entre na ${plat === 'twitch' ? 'Twitch' : 'Kick'} em Lives`; return; }
     const exato = !/mil|k|m/i.test(String(r.saldo));
     let pts = 0;
     if (e.saldo != null && e.saldoExato && exato && saldo > e.saldo) { pts = saldo - e.saldo; e.ganho += pts; e.ganhoCanal += pts; }
-    if (pts > 0) { somarGanho(this.porDia, { dia: diaLocal(quando), canal: k, pts, bau: !!r.bau }); this.mudouPontos = true; }
+    if (pts > 0) { somarGanho(this.porDia, { dia: diaLocal(quando), canal: k, pts, bau: !!r.bau }); this.mudouPontos = true; e.ganhouEm = quando; }
     // Resgate: o saldo exato caiu 100+ entre duas leituras próximas (o resgate é sempre você, no chat).
     if (exato) {
       const resgate = resgateNoSaldo(this.saldos[k], [quando, saldo]);
-      if (resgate) { this.ultimoResgate = { plataforma: plat, canal: e.canal, pts: resgate.pts, em: quando }; this.log(`${plat === 'twitch' ? 'Twitch' : 'Kick'} ${e.canal}: resgate de ${resgate.pts} pontos`); }
+      if (resgate) { this.ultimoResgate = { plataforma: plat, canal: e.canal, pts: resgate.pts, em: quando, ...(e.dono ? { dono: e.dono } : {}) }; this.log(`${plat === 'twitch' ? 'Twitch' : 'Kick'} ${e.canal}: resgate de ${resgate.pts} pontos`); }
       this.saldos[k] = [quando, saldo];
       this.mudouPontos = true;
     }
@@ -270,31 +346,44 @@ export class LivesDoApp {
     try { await this.p?.pedirFundo?.(); } catch { /* sem a tela de ajustes */ }
   }
 
-  async entrar(plataforma) {
+  async entrar(plataforma, dono = '') {
     if (!this.p) return;
-    await this.p.entrar(plataforma === 'twitch' ? 'twitch' : 'kick');
+    const d = dono && NICK.test(dono) && this.config.contas[dono] && (await this.perfisSuportados()) ? dono : null;
+    await this.p.entrar(plataforma === 'twitch' ? 'twitch' : 'kick', d);
     for (const e of this.estado) e.ultimaLeitura = 0;
   }
 
   resumo() {
     const ao = this.aoVivo();
     const bonus = this.bonusDasLives();
+    const agora = this.agora;
+    const principal = this.ctl.principal?.() ?? null;
+    const abertas = this.estado.filter((e) => e.canal);
     return {
       ligado: this.config.ligado,
       pegarBau: this.config.pegarBau,
       ultimoResgate: this.ultimoResgate,
+      // "Lives 3/4 contando": abertas que ganharam ponto nos últimos 15 min (ou abriram há menos que isso).
+      contando: abertas.filter((e) => !liveParada(e, agora)).length,
+      abertas: abertas.length,
+      perfis: this.perfis,
+      permitirMesmoCanal: this.config.permitirMesmoCanal,
+      prioridade: this.config.prioridade,
+      // Outras contas do app (a principal fica de fora): quais têm lives ligadas.
+      contas: [...this.ctl.hub.sessoes.keys()].filter((n) => n !== principal).map((nick) => ({ nick, ligada: !!this.config.contas[nick], subs: this.subsDe(nick) })),
       hoje: resumoDoPeriodo(this.porDia, { dias: 1, hoje: diaLocal(this.agora) }).total,
       aoVivo: ao,
       subs: this.subs,
       lugares: this.config.lugares.map((l, i) => {
         const { canal: tocando, ...e } = this.estado[i];
         const horas = tocando && e.abertoEm ? (this.agora - e.abertoEm) / 3_600_000 : 0;
-        const k = tocando ? `${l.plataforma}:${String(tocando).toLowerCase()}` : null;
+        const k = tocando ? chaveDoCanal(l.plataforma, tocando, e.dono ?? '') : null;
         const meta = k ? progressoDaMeta({ meta: this.metas[k], saldo: e.saldo, porDia: null }) : null;
         const porH = horas >= 1 / 6 ? e.ganhoCanal / horas : null;
         const info = bonus[l.plataforma];
         const resgate = info && tocando ? previsaoDeResgate({ recompensas: info.recompensas, saldo: e.saldo, pontosH: porH, plataforma: l.plataforma, bonusAte: info.bonus, comBau: this.config.pegarBau, agora: this.agora, pacotes: info.pacotes }) : [];
-        return { ...e, ...l, tocando, indice: i, porH, meta, resgate, minutosDoBonus: info?.minutos ?? null, pctDoBonus: info?.pct ?? null, sub: !!tocando && this.subs[l.plataforma].includes(tocando) };
+        const parada = liveParada({ ...e, canal: tocando }, agora);
+        return { ...e, ...l, tocando, indice: i, porH, meta, resgate, minutosDoBonus: info?.minutos ?? null, pctDoBonus: info?.pct ?? null, sub: !!tocando && this.subsDe(e.dono ?? '')[l.plataforma].includes(tocando), parada, paradaMin: parada ? Math.floor((agora - Math.max(e.abertoEm ?? 0, e.ganhouEm ?? 0)) / 60_000) : 0 };
       }),
     };
   }

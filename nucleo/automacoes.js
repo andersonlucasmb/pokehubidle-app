@@ -118,3 +118,21 @@ export function estadoAutomacoes(conta, { catalogoBolas = [], itens = [], agora 
     voltarHunt: !!a.autoVoltarHunt,
   };
 }
+
+/**
+ * "Aplicar em todas as contas" (1.2): o pedido para copiar as automações de uma conta para outra.
+ * Leva os interruptores, o limiar e as listas (só os itens que a outra conta conhece). A fila do PvP fica
+ * como está em cada conta. Sem VIP na outra conta, a bola automática vai desligada (o jogo não deixa ligar).
+ */
+export function pedidoParaCopiar(origem = {}, { vipDestino = false, validos = {} } = {}) {
+  const p = {};
+  for (const k of ['autoRevive', 'autoPotion', 'autoVoltarHunt']) if (typeof origem[k] === 'boolean') p[k] = origem[k];
+  for (const k of ['autoBall', 'autoBallSemParar', 'autoBallAteCapturar']) if (typeof origem[k] === 'boolean') p[k] = vipDestino ? origem[k] : false;
+  const lim = Number(origem.hpLimiar);
+  if (Number.isFinite(lim)) { const pct = Math.min(100, Math.max(10, Math.round(lim * 10) * 10)); p.hpLimiar = pct / 100; }
+  const filtrar = (lista, conj) => (Array.isArray(lista) ? lista.map(Number).filter((id) => Number.isInteger(id) && id > 0 && (!conj || conj.has(id))).slice(0, 20) : null);
+  const b = filtrar(origem.ballIds, validos.bolas); if (b) p.ballIds = b;
+  const r = filtrar(origem.reviveIds, validos.revives); if (r) p.reviveIds = r;
+  const po = filtrar(origem.potionIds, validos.pocoes); if (po) p.potionIds = po;
+  return p;
+}

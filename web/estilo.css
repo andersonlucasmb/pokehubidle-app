@@ -367,3 +367,88 @@ dialog form > button[value="fechar"] { width: 100%; margin-top: 14px; }
 .ic-lista { margin-right: 6px; }
 .farm-topo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sub.ligado { color: var(--ambar); font-weight: 700; }
+
+/* ---------- 2.1: responsividade (320 a 480 px, deitado, fonte grande do sistema e entalhe) ---------- */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.topo { padding-left: calc(env(safe-area-inset-left) + 16px); padding-right: calc(env(safe-area-inset-right) + 16px); }
+/* A barra de abas ocupa a largura toda, com quantas abas houver. */
+.abas { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-left: calc(env(safe-area-inset-left) + 8px); padding-right: calc(env(safe-area-inset-right) + 8px); }
+.abas button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Nick longo não quebra no meio da palavra: encolhe e, no limite, termina com reticências. */
+.conta-topo { flex-wrap: wrap; row-gap: 4px; }
+.conta-nick { flex: 1 1 auto; min-width: 0; overflow-wrap: normal; word-break: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(16px, 5.2vw, 21px); }
+.alerta-texto .conta-nick { font-size: clamp(15px, 4.6vw, 18px); }
+/* Toques de pelo menos 48 px. */
+button, .botao-arquivo, select, input[type="text"] { min-height: 48px; }
+button.pequeno { min-height: 44px; }
+label.linha { min-height: 48px; margin: 4px 0; }
+.opcoes label.linha { min-height: 44px; }
+.conta-avisos { min-height: 32px; padding: 4px 10px; }
+/* Reabastecer: o nome e o "tem X" ficam juntos. */
+.regras .regra-topo { flex-wrap: wrap; }
+.regra-nome { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
+.regra-tem { color: var(--texto-suave); white-space: nowrap; }
+.regras .regra-campos { flex-wrap: wrap; }
+.regras .regra-campos label { flex: 1 1 130px; }
+/* Cartão em tela estreita: dois blocos por linha e as moedas numa linha inteira. */
+@media (max-width: 380px) {
+  .mini-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mini-card.moedas { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .conta-botoes button { font-size: 13px; }
+  main, .aviso { padding: 0 8px; }
+  .contas > li.cartao { padding: 8px; }
+}
+/* Deitado: abas mais baixas, ícone ao lado do nome. */
+@media (orientation: landscape) and (max-height: 520px) {
+  body { padding-bottom: calc(env(safe-area-inset-bottom) + 64px); }
+  .abas { padding-top: 6px; padding-bottom: calc(env(safe-area-inset-bottom) + 6px); }
+  .abas button { flex-direction: row; min-height: 44px; gap: 6px; }
+  .topo { position: static; }
+  main { max-width: 760px; }
+}
+/* Fonte grande no sistema: os rótulos quebram em vez de vazar. */
+.mini-rotulo { white-space: normal; overflow-wrap: anywhere; }
+.moeda { flex-wrap: wrap; white-space: normal; }
+
+/* ---------- 2.1: verificação, Depot, equipe, online, lives em outras contas, regras ---------- */
+.captcha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--petroleo-claro); box-shadow: inset 0 0 0 2px var(--ambar); }
+.captcha p { margin: 0; flex: 1 1 200px; font-size: 14px; }
+.depot { margin: 8px 0 0; padding: 6px 10px; border-radius: 8px; font-size: 14px; background: var(--petroleo); box-shadow: inset 0 0 0 1px var(--madeira-linha); }
+.depot.perto { box-shadow: inset 4px 0 0 var(--ambar), inset 0 0 0 1px var(--madeira-linha); }
+.depot.cheio { box-shadow: inset 4px 0 0 var(--vermelho), inset 0 0 0 1px var(--madeira-linha); color: var(--vermelho-texto); }
+.equipe { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.equipe-pk { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--madeira-esc); box-shadow: inset 0 0 0 1px var(--madeira-linha); }
+.equipe-pk.ativo { box-shadow: inset 0 0 0 2px var(--ambar); }
+.equipe-pk.desmaiado .ic-pk { filter: grayscale(1); opacity: .45; }
+.equipe-pk i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 20px; color: var(--vermelho); text-shadow: 0 1px 0 rgba(0, 0, 0, .6); }
+.custos-linha { margin: 6px 0 0; }
+.online-topo { min-height: 36px; padding: 4px 10px; font-size: 12.5px; border-radius: 999px; flex: none; white-space: nowrap; }
+.online-topo[hidden] { display: none; }
+@media (max-width: 360px) { .online-topo { display: none; } }
+.contas-acoes { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.contas-acoes button { width: 100%; }
+.contas-acoes button[hidden] { display: none; }
+.lives-contando { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--petroleo-claro); box-shadow: inset 0 0 0 1px var(--madeira-linha); }
+.lives-contando[hidden] { display: none; }
+.regras li.parada { box-shadow: inset 4px 0 0 var(--vermelho); padding-left: 10px; }
+.alerta-linha { margin: 6px 0 0; font-size: 14px; color: var(--vermelho-texto); }
+.resumo-secao { margin-left: 8px; font-family: 'Atkinson', system-ui, sans-serif; font-size: 13px; font-weight: 400; color: var(--texto-suave); text-shadow: none; letter-spacing: 0; }
+.regras-lista { display: grid; gap: 6px; }
+.regras-lista li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--petroleo-claro); }
+.regras-lista li span { font-size: 0.9rem; color: var(--texto-suave); }
+.grupo-opcoes { font-weight: 700; color: var(--texto) !important; border-top: 0 !important; padding-top: 10px !important; }
+/* Topo com o número de online: o resumo sai antes de apertar, e o título encolhe. */
+.topo { gap: 8px; min-width: 0; }
+.topo h1 { font-size: clamp(17px, 5.4vw, 22px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 460px) { #resumo-topo { display: none; } .online-topo { margin-left: auto; } .online-topo:not([hidden]) + .parar { margin-left: 0; } }
+@media (max-width: 420px) { .topo .parar { margin-left: auto !important; } }
+.topo .parar { flex: none; }
+/* Até 420 px o número de online sai do topo e fica ao lado de "Contas". */
+.online-contas { display: none; min-height: 40px; padding: 4px 12px; font-size: 13px; border-radius: 999px; margin-left: auto; }
+@media (max-width: 420px) {
+  .online-topo { display: none !important; }
+  .online-contas:not([hidden]) { display: inline-flex; align-items: center; }
+  .titulo-secao { align-items: center; }
+}
+.lives-conta-chave { margin: 0; gap: 8px; }

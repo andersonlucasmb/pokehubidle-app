@@ -18,6 +18,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import androidx.webkit.ProfileStore;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,6 +40,36 @@ final class LivesNativas {
         WebView chat;
         String plataforma;
         String canal;
+        String perfil;
+    }
+
+    // ---- lives em mais de uma conta (2.1): cada conta do jogo tem um perfil da WebView, com os próprios cookies
+    // (o próprio login da Twitch e da Kick). Perfil vazio = a conta principal, com os cookies de sempre.
+    static boolean perfisSuportados() {
+        try {
+            return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
+        } catch (RuntimeException erro) {
+            return false;
+        }
+    }
+
+    static String nomeDoPerfil(String perfil) {
+        return "conta-" + perfil.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9_-]", "_");
+    }
+
+    static boolean perfilValido(String perfil) {
+        return perfil != null && perfil.matches("^[A-Za-z0-9_.-]{1,40}$");
+    }
+
+    /** Põe a WebView no perfil da conta (antes de qualquer outro uso dela) e devolve o gerenciador de cookies certo. */
+    static CookieManager usarPerfil(WebView w, String perfil) {
+        if (perfilValido(perfil) && perfisSuportados()) {
+            String nome = nomeDoPerfil(perfil);
+            androidx.webkit.Profile p = ProfileStore.getInstance().getOrCreateProfile(nome);
+            WebViewCompat.setProfile(w, nome);
+            return p.getCookieManager();
+        }
+        return CookieManager.getInstance();
     }
 
     private static LivesNativas instancia;
@@ -140,8 +173,9 @@ final class LivesNativas {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private WebView novaTela(Activity a, int x, int y, int largura, int altura, boolean ehChat) {
+    private WebView novaTela(Activity a, int x, int y, int largura, int altura, boolean ehChat, String perfil) {
         WebView w = new WebView(a);
+        CookieManager cookies = usarPerfil(w, perfil);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         if (ehChat) {
@@ -152,8 +186,8 @@ final class LivesNativas {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setUserAgentString(uaDeComputador(a));
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(w, true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         w.setWebViewClient(new WebViewClient() {
             @Override
@@ -191,15 +225,16 @@ final class LivesNativas {
     }
 
     /** Abre (ou troca) a live de um lugar. Roda na thread da tela. */
-    void abrir(Activity a, int indice, String plataforma, String canal, String qualidade) {
+    void abrir(Activity a, int indice, String plataforma, String canal, String qualidade, String perfil) {
         fechar(indice);
         Lugar l = new Lugar();
         l.plataforma = plataforma;
         l.canal = canal;
+        l.perfil = perfilValido(perfil) && perfisSuportados() ? perfil : null;
         int x = (indice % 2) * LARGURA;
         int y = (indice / 2) * ALTURA * 2;
-        l.player = novaTela(a, x, y, LARGURA, ALTURA, false);
-        l.chat = novaTela(a, x, y + ALTURA, LARGURA, ALTURA, true);
+        l.player = novaTela(a, x, y, LARGURA, ALTURA, false, l.perfil);
+        l.chat = novaTela(a, x, y + ALTURA, LARGURA, ALTURA, true, l.perfil);
         l.player.loadUrl(urlPlayer(plataforma, canal, qualidade));
         l.chat.loadUrl(urlChat(plataforma, canal));
         lugares.put(indice, l);
@@ -236,6 +271,7 @@ final class LivesNativas {
             r.put("lugar", indice);
             r.put("plataforma", l.plataforma);
             r.put("canal", l.canal);
+            if (l.perfil != null) r.put("perfil", l.perfil);
             r.put("em", em);
             r.put("json", valor == null ? "null" : valor);
             fila.addLast(r);

@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity;
 public class LiveLoginActivity extends AppCompatActivity {
 
     private WebView web;
+    private CookieManager cookies;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -24,20 +25,25 @@ public class LiveLoginActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         boolean twitch = "twitch".equals(getIntent().getStringExtra("plataforma"));
         setTitle(twitch ? "Entrar na Twitch" : "Entrar na Kick");
+        // Lives de outra conta (2.1): o login vai para o perfil dela, sem mexer no da principal.
+        String perfil = getIntent().getStringExtra("perfil");
         web = new WebView(this);
+        final CookieManager cookies = LivesNativas.usarPerfil(web, perfil);
+        if (LivesNativas.perfilValido(perfil)) setTitle((twitch ? "Entrar na Twitch" : "Entrar na Kick") + " (" + perfil + ")");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setUserAgentString(LivesNativas.uaDeComputador(this));
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(web, true);
+        this.cookies = cookies;
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient());
         setContentView(web);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                CookieManager.getInstance().flush();
+                if (cookies != null) cookies.flush();
                 setResult(RESULT_OK);
                 finish();
             }
@@ -47,7 +53,7 @@ public class LiveLoginActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        CookieManager.getInstance().flush();
+        if (cookies != null) cookies.flush();
         if (web != null) {
             web.stopLoading();
             web.destroy();

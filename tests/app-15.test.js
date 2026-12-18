@@ -16,7 +16,7 @@ class SocketFalso extends Emissor {
 definirSocketPadrao(() => new SocketFalso());
 
 test('2.0: o app só roda o que o celular usa (farm, lives, reabastecer, avisos e Termos)', async () => {
-  assert.deepEqual([...RODADAS].sort(), ['Atividade', 'Avisos', 'Leituras do jogo', 'Lives', 'Reabastecer', 'Volta à hunt']);
+  assert.deepEqual([...RODADAS].sort(), ['Atividade', 'Avisos', 'Leituras do jogo', 'Lives', 'Online', 'Reabastecer', 'Volta à hunt']);
   for (const t of ['mercado', 'compra', 'venda', 'chocadeira', 'passe', 'voto', 'objetivos', 'melhorHunt']) assert.ok(!TIPOS_DO_APP.includes(t), t);
   const c = new Controle({ armazem: armazemNaMemoria(), buscar: async () => ({ ok: false, status: 404, text: async () => '' }), config: montarConfig({ tempos: { ping: 0 } }) });
   c.on('log', () => {});
